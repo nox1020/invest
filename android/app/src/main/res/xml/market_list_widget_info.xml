@@ -7,6 +7,8 @@
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_market_list"
     android:previewLayout="@layout/widget_market_list_preview"
-    android:resizeMode="none"
+    android:resizeMode="horizontal|vertical"
+    android:minResizeWidth="180dp"
+    android:minResizeHeight="80dp"
     android:widgetCategory="home_screen"
     android:description="@string/widget_list_description"/>

@@ -5,10 +5,10 @@
     <!-- Home widget colors are fixed. There is no values-night override. -->
     <color name="widget_bg">#1C1C1E</color>
     <color name="widget_text">#FFFFFF</color>
+    <!-- Slightly softer white so an hour-old price stays readable without a caption. -->
+    <color name="widget_text_stale">#C8C8CC</color>
     <color name="widget_muted">#8E8E93</color>
-    <color name="widget_up">#FF6B6B</color>
-    <color name="widget_down">#3DDC97</color>
-    <color name="widget_stale">#E0A84A</color>
+    <color name="widget_divider">#3A3A3C</color>
     <color name="widget_gold">#E8C872</color>
     <color name="widget_gold_well">#3A3118</color>
     <color name="widget_usdt">#14915A</color>

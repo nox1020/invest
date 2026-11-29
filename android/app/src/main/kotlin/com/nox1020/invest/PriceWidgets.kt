@@ -5,14 +5,16 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import android.os.Bundle
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
+import es.antonborri.home_widget.HomeWidgetPlugin
 import es.antonborri.home_widget.HomeWidgetProvider
 
 /**
  * Dark gold + Tether home widgets. Text comes from [WidgetStore] in Dart.
- * Missing or corrupt prefs render a dash; they never throw into the launcher.
+ * Missing prefs render a dash. A stale quote keeps its number and is dimmed.
  */
 private const val INDEX_URI = "invest://index"
 
@@ -25,6 +27,22 @@ class GoldPriceWidgetProvider : HomeWidgetProvider() {
     ) {
         render(context, appWidgetManager, appWidgetIds, widgetData, WidgetKind.GOLD)
     }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        render(
+            context,
+            appWidgetManager,
+            intArrayOf(appWidgetId),
+            HomeWidgetPlugin.getData(context),
+            WidgetKind.GOLD,
+        )
+    }
 }
 
 class MarketListWidgetProvider : HomeWidgetProvider() {
@@ -35,6 +53,22 @@ class MarketListWidgetProvider : HomeWidgetProvider() {
         widgetData: SharedPreferences,
     ) {
         render(context, appWidgetManager, appWidgetIds, widgetData, WidgetKind.LIST)
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        render(
+            context,
+            appWidgetManager,
+            intArrayOf(appWidgetId),
+            HomeWidgetPlugin.getData(context),
+            WidgetKind.LIST,
+        )
     }
 }
 
@@ -69,37 +103,23 @@ private fun bind(
     kind: WidgetKind,
 ) {
     views.setTextViewText(R.id.gold_price, text(data, "gold_price", "—"))
-    views.setTextViewText(R.id.gold_change, text(data, "gold_change", "—"))
-    views.setTextColor(R.id.gold_change, dirColor(context, text(data, "gold_dir", "none")))
-    if (kind == WidgetKind.GOLD) {
-        val stale = text(data, "gold_stale", "0") == "1"
-        views.setTextViewText(R.id.gold_updated, text(data, "gold_updated", "—"))
-        views.setTextColor(
-            R.id.gold_updated,
-            ContextCompat.getColor(context, if (stale) R.color.widget_stale else R.color.widget_muted),
-        )
-    } else {
+    views.setTextColor(R.id.gold_price, priceColor(context, text(data, "gold_stale", "0") == "1"))
+    if (kind == WidgetKind.LIST) {
         views.setTextViewText(R.id.usdt_price, text(data, "usdt_price", "—"))
-        views.setTextViewText(R.id.usdt_change, text(data, "usdt_change", "—"))
-        views.setTextColor(R.id.usdt_change, dirColor(context, text(data, "usdt_dir", "none")))
-        val stale = text(data, "list_stale", "0") == "1"
-        views.setTextViewText(R.id.updated_label, text(data, "updated_label", "—"))
-        views.setTextColor(
-            R.id.updated_label,
-            ContextCompat.getColor(context, if (stale) R.color.widget_stale else R.color.widget_muted),
-        )
+        views.setTextColor(R.id.usdt_price, priceColor(context, text(data, "usdt_stale", "0") == "1"))
     }
     val pending = launchIntent(context) ?: return
     val targets = if (kind == WidgetKind.GOLD) {
-        intArrayOf(R.id.widget_root, R.id.gold_price, R.id.gold_change)
+        intArrayOf(R.id.widget_root, R.id.gold_icon, R.id.gold_label, R.id.gold_price)
     } else {
         intArrayOf(
             R.id.widget_root,
+            R.id.gold_icon,
+            R.id.gold_label,
             R.id.gold_price,
-            R.id.gold_change,
+            R.id.usdt_icon,
+            R.id.usdt_label,
             R.id.usdt_price,
-            R.id.usdt_change,
-            R.id.updated_label,
         )
     }
     for (target in targets) {
@@ -131,11 +151,7 @@ private fun text(prefs: SharedPreferences, key: String, fallback: String): Strin
     }
 }
 
-private fun dirColor(context: Context, dir: String): Int {
-    val id = when (dir) {
-        "up" -> R.color.widget_up
-        "down" -> R.color.widget_down
-        else -> R.color.widget_muted
-    }
+private fun priceColor(context: Context, stale: Boolean): Int {
+    val id = if (stale) R.color.widget_text_stale else R.color.widget_text
     return ContextCompat.getColor(context, id)
 }

@@ -4,7 +4,7 @@
     <string name="widget_list_name">طلا و تتر</string>
     <string name="widget_gold_description">قیمت زنده طلای ۱۸ عیار، تومان هر گرم</string>
     <string name="widget_list_description">قیمت زنده طلای ۱۸ عیار و تتر</string>
-    <string name="widget_gold_label">طلای ۱۸</string>
+    <string name="widget_gold_label">طلا</string>
     <string name="widget_usdt_label">تتر</string>
     <string name="widget_placeholder">—</string>
 </resources>
