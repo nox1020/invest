@@ -1,3 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/ic_stat_invest" />
+    tools:keep="@drawable/ic_stat_invest,@drawable/ic_widget_gold,@drawable/ic_widget_usdt,@drawable/widget_price_bg,@layout/widget_gold_price,@layout/widget_market_list,@layout/widget_gold_price_preview,@layout/widget_market_list_preview" />

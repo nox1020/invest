@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:invest/app.dart';
 import 'package:invest/domain/services/background_price_worker.dart';
 import 'package:invest/domain/services/notification_service.dart';
+import 'package:invest/domain/services/widget_launch.dart';
 import 'package:invest/state/app_state.dart';
 import 'package:invest/ui/widgets/user_error.dart';
 import 'package:provider/provider.dart';
@@ -42,6 +43,12 @@ Future<void> main() async {
     } catch (_) {}
     try {
       await BackgroundPriceWorker.initialize();
+    } catch (_) {}
+    try {
+      await BackgroundPriceWorker.ensureWidgetUpdates();
+    } catch (_) {}
+    try {
+      await WidgetLaunchSignal.attach();
     } catch (_) {}
   }();
   try {

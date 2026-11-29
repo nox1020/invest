@@ -226,6 +226,24 @@ extension AppStateIndex on AppState {
     if (goldMoved) await _recordGoldPrice();
     await _overlayLiveMarks(persistLocal: true);
     await _dispatchPriceAlerts();
+    double? widgetGold;
+    double? widgetUsdt;
+    for (final q in essentials) {
+      if (q.id == 'usdt' &&
+          q.price != null &&
+          q.price! > 0 &&
+          q.price!.isFinite) {
+        widgetUsdt = q.price;
+      }
+      if (q.id == 'gold' && q.price != null) widgetGold = q.price;
+    }
+    if (widgetGold != null || widgetUsdt != null) {
+      unawaited(HomePriceWidgetUpdater.publish(
+        gold: widgetGold,
+        usdt: widgetUsdt,
+        observedAt: updatedAt,
+      ));
+    }
   }
 
   Future<void> _loadIndexFromCache({

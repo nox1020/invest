@@ -21,3 +21,11 @@
 -keep class kotlin.Unit { *; }
 -keep class kotlin.Result { *; }
 -keep class kotlin.Result$Failure { *; }
+
+# home_widget looks the provider up by name (Class.forName) when Dart asks
+# for an update. R8 must not rename these or the release widget stays blank.
+-keep class es.antonborri.home_widget.** { *; }
+-keep class com.nox1020.invest.GoldPriceWidgetProvider { *; }
+-keep class com.nox1020.invest.MarketListWidgetProvider { *; }
+-keepclassmembers class com.nox1020.invest.GoldPriceWidgetProvider { *; }
+-keepclassmembers class com.nox1020.invest.MarketListWidgetProvider { *; }

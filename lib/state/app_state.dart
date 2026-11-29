@@ -49,6 +49,7 @@ import 'package:invest/domain/services/price_alert_engine.dart';
 import 'package:invest/domain/services/price_alert_prefs.dart';
 import 'package:invest/domain/services/profit_alert_engine.dart';
 import 'package:invest/domain/services/background_price_worker.dart';
+import 'package:invest/domain/services/home_price_widget.dart';
 import 'package:invest/domain/services/quote_clients.dart';
 import 'package:invest/domain/utils/gold_fund_tag.dart';
 import 'package:invest/domain/services/gold_calc.dart';
@@ -487,10 +488,8 @@ class AppState extends ChangeNotifier {
           OfflineCacheStore.loadCommodities().catchError((_) => null);
       final inflationF =
           OfflineCacheStore.loadIranInflation().catchError((_) => null);
-      final alertsF =
-          PriceAlertPrefs.loadSnapshot().catchError((_) => null);
-      final inboxF =
-          NotificationInboxStore.ensureHydrated().catchError((_) {});
+      final alertsF = PriceAlertPrefs.loadSnapshot().catchError((_) => null);
+      final inboxF = NotificationInboxStore.ensureHydrated().catchError((_) {});
 
       await Future.wait<void>([clientF, lockF, inboxF]);
       final cachedPortfolio = await portfolioF;
@@ -654,8 +653,8 @@ class AppState extends ChangeNotifier {
     }
     if (refreshBiometrics) {
       if (appLockEnabled && biometricUnlockEnabled) {
-      unawaited(refreshBiometricCapability());
-    }
+        unawaited(refreshBiometricCapability());
+      }
     } else if (appLockEnabled && biometricUnlockEnabled) {
       unawaited(refreshBiometricCapability());
     }
@@ -676,6 +675,10 @@ class AppState extends ChangeNotifier {
     iranInflationService = IranInflationService();
     authenticated = true;
     await _loadLocalSettings();
+    unawaited(HomePriceWidgetUpdater.publish(
+      gold: settings.goldTmnPerGram,
+      usdt: settings.usdtTmnRate,
+    ));
     await _loadPriceAlertRuntime();
     await refresh();
     _startAutoRefreshTimer();
@@ -754,6 +757,11 @@ class AppState extends ChangeNotifier {
     if (loadAlerts) {
       await _loadPriceAlertRuntime(syncWorker: syncWorker);
     }
+    unawaited(HomePriceWidgetUpdater.publish(
+      gold: liveGold,
+      usdt: liveUsdt,
+      observedAt: snap.savedAt,
+    ));
   }
 
   Future<void> _loadCommodityCacheQuietly() async {
@@ -784,6 +792,10 @@ class AppState extends ChangeNotifier {
     iranInflationService ??= IranInflationService();
     authenticated = true;
     await _loadLocalSettings();
+    unawaited(HomePriceWidgetUpdater.publish(
+      gold: settings.goldTmnPerGram,
+      usdt: settings.usdtTmnRate,
+    ));
     await _loadPriceAlertRuntime();
     // Prefer remote cache settings/theme if local DB is empty-ish.
     final cache = await OfflineCacheStore.loadPortfolio();
@@ -1276,7 +1288,8 @@ class AppState extends ChangeNotifier {
   Future<void> _persistSettingsLocal(AppSettings s) async {
     // Per-account copy of the gold-fund cash book (survives a logout and a
     // server that does not store it yet; never handed to another account).
-    await _local('gold-ledger-stash', () => _stashGoldLedger(_goldLedgerAccount, s.goldFundLedger));
+    await _local('gold-ledger-stash',
+        () => _stashGoldLedger(_goldLedgerAccount, s.goldFundLedger));
     await _ensureLocalSettingsRepo();
     final repo = settingsRepo;
     if (repo == null) return;
@@ -1418,7 +1431,8 @@ class AppState extends ChangeNotifier {
     if (!bundle.presentKeys.contains(AppConfig.settingGoldFundLedger)) {
       settings.goldFundLedger = localGoldLedger;
     } else {
-      final merged = GoldCashLedger.merge(localGoldLedger, settings.goldFundLedger);
+      final merged =
+          GoldCashLedger.merge(localGoldLedger, settings.goldFundLedger);
       if (!GoldCashLedger.same(merged, settings.goldFundLedger)) {
         settings.goldFundLedger = merged;
         pushGoldLedger = true;

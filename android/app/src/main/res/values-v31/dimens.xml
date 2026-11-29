@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ applies the outer inset itself. Not a light/dark split. -->
+    <dimen name="widget_margin">0dp</dimen>
+</resources>

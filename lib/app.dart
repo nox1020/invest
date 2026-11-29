@@ -4,8 +4,10 @@ import 'package:invest/ui/widgets/bank_sms_ui.dart';
 import 'package:invest/config/app_config.dart';
 import 'package:invest/data/notification_inbox_store.dart';
 import 'package:invest/data/biz_store.dart';
+import 'package:invest/domain/services/widget_launch.dart';
 import 'package:invest/state/app_state.dart';
 import 'package:invest/ui/layout/home_tabs.dart';
+import 'package:invest/ui/pages/commodity_index_page.dart';
 import 'package:invest/ui/pages/dashboard_page.dart';
 import 'package:invest/ui/pages/app_lock_page.dart';
 import 'package:invest/ui/pages/login_page.dart';
@@ -108,13 +110,34 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     homeTabSwitcher = _goTab;
     WidgetsBinding.instance.addObserver(this);
     NotificationInboxStore.ensureHydrated();
+    WidgetLaunchSignal.pending.addListener(_consumeWidgetLaunch);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _consumeWidgetLaunch());
   }
 
   @override
   void dispose() {
+    WidgetLaunchSignal.pending.removeListener(_consumeWidgetLaunch);
     if (homeTabSwitcher == _goTab) homeTabSwitcher = null;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _consumeWidgetLaunch() {
+    if (!mounted || !isIndexWidgetLaunch(WidgetLaunchSignal.pending.value)) {
+      return;
+    }
+    final state = context.read<AppState>();
+    if (state.loading || !state.authenticated) return;
+    if (state.appLockEnabled && !state.appUnlocked) return;
+    WidgetLaunchSignal.pending.value = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      try {
+        openCommodityIndexPage(context);
+      } catch (e, st) {
+        debugPrint('Invest widget open index: $e\n$st');
+      }
+    });
   }
 
   @override
@@ -150,14 +173,17 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 ),
                 builder: (ctx) => SafeArea(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+                    padding: const EdgeInsets.symmetric(
+                        vertical: 16, horizontal: 16),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         ListTile(
-                          leading: const Icon(Icons.add_shopping_cart_rounded, color: AppTheme.accent),
+                          leading: const Icon(Icons.add_shopping_cart_rounded,
+                              color: AppTheme.accent),
                           title: const Text('ثبت معامله خرید جدید'),
-                          subtitle: const Text('ثبت خرید طلا، ارز، کریپتو یا دارایی'),
+                          subtitle:
+                              const Text('ثبت خرید طلا، ارز، کریپتو یا دارایی'),
                           onTap: () {
                             Navigator.pop(ctx);
                             showBuyTradeDialog(context);
@@ -165,9 +191,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                         ),
                         const Divider(height: 1),
                         ListTile(
-                          leading: const Icon(Icons.add_chart_rounded, color: AppTheme.title),
+                          leading: const Icon(Icons.add_chart_rounded,
+                              color: AppTheme.title),
                           title: const Text('تعریف دارایی جدید'),
-                          subtitle: const Text('افزودن نماد و دارایی جدید به پورتفو'),
+                          subtitle:
+                              const Text('افزودن نماد و دارایی جدید به پورتفو'),
                           onTap: () {
                             Navigator.pop(ctx);
                             showAssetEditor(context);

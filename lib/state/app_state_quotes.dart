@@ -2,8 +2,13 @@ part of 'app_state.dart';
 
 // Split out of app_state.dart (pure move, no behaviour change).
 extension AppStateQuotes on AppState {
-  Future<({double? remoteUsdt, double? remoteGold, double? localUsdt, double? localGold})>
-      _fetchLiveQuoteValues({
+  Future<
+      ({
+        double? remoteUsdt,
+        double? remoteGold,
+        double? localUsdt,
+        double? localGold
+      })> _fetchLiveQuoteValues({
     bool? usdtEnabled,
     bool? goldEnabled,
     String? wallexUrl,
@@ -59,7 +64,12 @@ extension AppStateQuotes on AppState {
   }
 
   Future<void> _applyLiveQuoteValues(
-    ({double? remoteUsdt, double? remoteGold, double? localUsdt, double? localGold}) q,
+    ({
+      double? remoteUsdt,
+      double? remoteGold,
+      double? localUsdt,
+      double? localGold
+    }) q,
   ) async {
     final fetchedUsdt = q.localUsdt ?? q.remoteUsdt;
     final fetchedGold = GoldQuoteParser.preferFreeMarketGold(
@@ -82,6 +92,10 @@ extension AppStateQuotes on AppState {
         ),
       );
     }
+    final liveNetworkGold = GoldQuoteParser.preferFreeMarketGold(
+      freeMarket: q.localGold,
+      remoteOrCached: q.remoteGold,
+    );
     if (fetchedGold != null) {
       liveGold = fetchedGold;
       settings.goldTmnPerGram = fetchedGold;
@@ -107,6 +121,14 @@ extension AppStateQuotes on AppState {
     }
     await _overlayLiveMarks();
     await _local('quotes-alerts', _dispatchPriceAlerts);
+    final goldQuote =
+        (q.localGold != null || q.remoteGold != null) ? liveNetworkGold : null;
+    unawaited(HomePriceWidgetUpdater.publish(
+      gold: goldQuote,
+      usdt: fetchedUsdt,
+      observedAt:
+          (goldQuote != null || fetchedUsdt != null) ? DateTime.now() : null,
+    ));
   }
 
   Future<void> _syncLiveQuotes() async {
@@ -119,8 +141,8 @@ extension AppStateQuotes on AppState {
     if (!settings.goldApiEnabled) return null;
     quotes ??= QuoteClients();
     try {
-      final g = await quotes!
-          .fetchGoldToman(persianUrl: settings.persianToolboxUrl);
+      final g =
+          await quotes!.fetchGoldToman(persianUrl: settings.persianToolboxUrl);
       if (g.price == null || g.price! <= 0) return null;
       if (GoldQuoteParser.isUnderstated18kToman(g.price)) return null;
       _noteGoldSides(g);

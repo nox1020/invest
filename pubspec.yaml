@@ -31,6 +31,7 @@ dependencies:
   flutter_secure_storage: ^9.2.4
   pdf: ^3.13.1
   archive: ^4.5.2
+  home_widget: ^0.10.0
 
 dev_dependencies:
   flutter_test:
