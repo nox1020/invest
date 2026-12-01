@@ -99,7 +99,9 @@ PortfolioSleeve sleeveForAsset(Asset asset) {
     symbol: asset.symbol,
     notes: asset.notes,
   );
-  if (kind == AssetKind.gold) return PortfolioSleeve.gold;
+  if (kind == AssetKind.gold || kind == AssetKind.coin) {
+    return PortfolioSleeve.gold;
+  }
   if (kind == AssetKind.cash) return PortfolioSleeve.cash;
   if (kind == AssetKind.crypto) return PortfolioSleeve.crypto;
   if (kind == AssetKind.stock) return PortfolioSleeve.stock;

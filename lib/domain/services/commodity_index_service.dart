@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:invest/config/app_config.dart';
+import 'package:invest/domain/models/coin_type.dart';
 import 'package:invest/domain/models/commodity_quote.dart';
+import 'package:invest/domain/services/gold_quote_parser.dart';
 import 'package:invest/domain/services/quote_clients.dart';
 
 class MarketIndexBundle {
@@ -36,20 +38,23 @@ class CommodityIndexService {
         ? wallexUrl!
         : AppConfig.defaultWallexUrl;
 
-    final goldFuture = QuoteClients(client: _client).fetchGoldToman(
+    final metalsFuture = QuoteClients(client: _client).fetchMetals(
       persianUrl: goldUrl,
     );
     final results = await Future.wait([
       _fetchPersianMarket(marketUrl),
       _fetchWallexPayload(wallexUrlResolved),
-      goldFuture,
+      metalsFuture,
     ]);
     final market = results[0] as Map<String, dynamic>?;
     final wallex = results[1] as Map<String, dynamic>?;
-    final gold = results[2] as GoldLiveQuote;
+    final metals = results[2] as MetalsLive;
 
     final essentials = alignDerivedQuotes(
-      _buildEssentials(market, wallex, goldQuote: gold),
+      applyLiveCoinQuotes(
+        _buildEssentials(market, wallex, goldQuote: metals.gold),
+        metals.coins,
+      ),
     );
     final wallexMarkets = _parseWallexTmnMarkets(wallex);
 
@@ -387,7 +392,69 @@ class CommodityIndexService {
     return amount;
   }
 
-  /// Keep سکه derived from ۱۸ عیار gold and mark gold as 18k.
+  /// Replace the melt «سکه تمام» row with live TGJU prints.
+  ///
+  /// Emami lands on id `coin` (the price-alert id) and is labeled سکه امامی.
+  /// Other mints are extra rows. When emami is missing, `coin` stays the
+  /// melt estimate from [alignDerivedQuotes].
+  static List<CommodityQuote> applyLiveCoinQuotes(
+    List<CommodityQuote> quotes,
+    List<CoinLiveQuote> coins,
+  ) {
+    if (coins.isEmpty) return quotes;
+    CoinLiveQuote? emami;
+    final extras = <CommodityQuote>[];
+    for (final c in coins) {
+      if (!GoldQuoteParser.isSaneCoinToman(
+        c.type,
+        c.priceToman,
+        gold18: _gold18(quotes),
+      ) &&
+          _gold18(quotes) != null) {
+        // Re-check against the 18k row when the feed's own anchor was weak.
+        continue;
+      }
+      if (c.type == CoinType.emami) {
+        emami = c;
+      } else {
+        extras.add(CommodityQuote(
+          id: 'coin_${c.type.id}',
+          name: c.type.label,
+          symbol: 'COIN',
+          unit: kLiveCoinUnit,
+          price: c.priceToman,
+          change24h: c.change24hPct,
+          icon: Icons.monetization_on_outlined,
+        ));
+      }
+    }
+    final out = <CommodityQuote>[
+      for (final q in quotes)
+        if (q.id == 'coin' && emami != null)
+          q.copyWith(
+            name: 'سکه امامی',
+            symbol: 'COIN',
+            unit: kLiveCoinUnit,
+            price: emami.priceToman,
+            change24h: emami.change24hPct,
+            clearChange: emami.change24hPct == null,
+            icon: Icons.monetization_on_outlined,
+          )
+        else
+          q,
+    ];
+    out.addAll(extras);
+    return out;
+  }
+
+  static double? _gold18(List<CommodityQuote> quotes) {
+    for (final q in quotes) {
+      if (q.id == 'gold' && q.price != null && q.price! > 0) return q.price;
+    }
+    return null;
+  }
+
+  /// Keep سکه derived from ۱۸ عیار gold unless a live emami print is present.
   static List<CommodityQuote> alignDerivedQuotes(List<CommodityQuote> quotes) {
     CommodityQuote? gold;
     for (final q in quotes) {
@@ -407,14 +474,38 @@ class CommodityIndexService {
         if (q.id == 'gold')
           g
         else if (q.id == 'coin')
-          q.copyWith(
-            price: coinPrice,
-            change24h: g.change24h,
-            clearPrice: coinPrice == null,
-            clearChange: g.change24h == null,
-          )
+          _alignCoinIndexRow(q, g, coinPrice)
         else
           q,
     ];
+  }
+
+  /// A live emami row (unit [kLiveCoinUnit]) is kept. Anything else is the
+  /// melt estimate labeled «سکه تمام (تقریبی)».
+  static CommodityQuote _alignCoinIndexRow(
+    CommodityQuote q,
+    CommodityQuote gold,
+    double? melt,
+  ) {
+    final live = q.unit == kLiveCoinUnit &&
+        q.price != null &&
+        q.price!.isFinite &&
+        q.price! > 0;
+    if (live) {
+      return q.copyWith(
+        name: 'سکه امامی',
+        change24h: q.change24h ?? gold.change24h,
+        clearChange: q.change24h == null && gold.change24h == null,
+      );
+    }
+    return q.copyWith(
+      name: 'سکه تمام (تقریبی)',
+      unit: 'toman',
+      price: melt,
+      change24h: gold.change24h,
+      clearPrice: melt == null,
+      clearChange: gold.change24h == null,
+      icon: Icons.monetization_on_outlined,
+    );
   }
 }

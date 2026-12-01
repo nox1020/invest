@@ -1,4 +1,22 @@
 import 'package:invest/config/app_config.dart';
+import 'package:invest/domain/models/coin_type.dart';
+
+/// One live coin print in toman per piece.
+class CoinLiveQuote {
+  const CoinLiveQuote({
+    required this.type,
+    required this.priceToman,
+    required this.source,
+    this.change24hPct,
+  });
+
+  final CoinType type;
+  final double priceToman;
+
+  /// `tgju` for the primary key, `tgju_retail` for the retail fallback.
+  final String source;
+  final double? change24hPct;
+}
 
 /// Parsed Iranian 18k gold quote in Toman per gram.
 class GoldQuoteParse {
@@ -67,10 +85,7 @@ class GoldQuoteParser {
 
   /// TGJU public ajax feed (`call1.tgju.org/ajax.json`).
   static GoldQuoteParse? fromTgju(dynamic body) {
-    if (body is! Map) return null;
-    final current = body['current'];
-    if (current is! Map) return null;
-    final geram = current['geram18'];
+    final geram = _tgjuCurrent(body)?['geram18'];
     if (geram is! Map) return null;
     final irr = _positive(_num(geram['p']));
     if (irr == null) return null;
@@ -78,6 +93,82 @@ class GoldQuoteParser {
       priceToman: irr / 10.0,
       change24hPct: _num(geram['dp']),
       source: 'tgju',
+    );
+  }
+
+  /// Live toman-per-coin prints from the same TGJU `current` object.
+  ///
+  /// Primary keys: `sekee` امامی, `sekeb` بهار, `nim`, `rob`, `gerami`
+  /// (rial ÷ 10). Stale `*_buy` keys are ignored. `retail_*` is used only
+  /// when the primary key is missing or fails the sanity band. `gold_mini_size`
+  /// is a per-gram figure and is never read.
+  ///
+  /// Each price is checked against 18k melt from `geram18` in the same
+  /// payload. Zero, NaN and absurd scale (a missed ÷10, or a gram price
+  /// used as a coin) are dropped.
+  static List<CoinLiveQuote> coinsFromTgju(dynamic body) {
+    final current = _tgjuCurrent(body);
+    if (current == null) return const [];
+    final gold = fromTgju(body);
+    final gold18 = gold?.priceToman;
+    if (gold18 == null || isUnderstated18kToman(gold18)) return const [];
+    final out = <CoinLiveQuote>[];
+    for (final type in CoinType.values) {
+      final primary = _coinPrint(current, type.tgjuKey, type, gold18, 'tgju');
+      final quote = primary ??
+          _coinPrint(current, 'retail_${type.tgjuKey}', type, gold18, 'tgju_retail') ??
+          _coinPrint(current, '${type.tgjuKey}_retail', type, gold18, 'tgju_retail');
+      if (quote != null) out.add(quote);
+    }
+    return out;
+  }
+
+  /// True when [price] toman per [type] is a plausible bazaar print given
+  /// [gold18] toman per gram of 18k. Small coins (ربع، گرمی) may carry a
+  /// wider premium. A 10× rial-as-toman mistake falls outside the band.
+  static bool isSaneCoinToman(
+    CoinType type,
+    double? price, {
+    required double? gold18,
+  }) {
+    if (price == null || !price.isFinite || price <= 0) return false;
+    final g = gold18;
+    if (g == null || !g.isFinite || isUnderstated18kToman(g)) return false;
+    final melt = type.grams18 * g;
+    if (!(melt > 0)) return false;
+    final wide = type == CoinType.gerami || type == CoinType.rob;
+    final lo = melt * 0.40;
+    final hi = melt * (wide ? 8.0 : 4.0);
+    return price >= lo && price <= hi;
+  }
+
+  static Map<String, dynamic>? _tgjuCurrent(dynamic body) {
+    if (body is! Map) return null;
+    final current = body['current'];
+    if (current is! Map) return null;
+    return Map<String, dynamic>.from(current);
+  }
+
+  static CoinLiveQuote? _coinPrint(
+    Map<String, dynamic> current,
+    String key,
+    CoinType type,
+    double gold18,
+    String source,
+  ) {
+    // Never treat a dealer-buy key as the live print.
+    if (key.endsWith('_buy')) return null;
+    final row = current[key];
+    if (row is! Map) return null;
+    final irr = _positive(_num(row['p']));
+    if (irr == null) return null;
+    final toman = irr / 10.0;
+    if (!isSaneCoinToman(type, toman, gold18: gold18)) return null;
+    return CoinLiveQuote(
+      type: type,
+      priceToman: toman,
+      change24hPct: _num(row['dp']),
+      source: source,
     );
   }
 

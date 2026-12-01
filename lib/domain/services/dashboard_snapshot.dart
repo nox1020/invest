@@ -32,6 +32,7 @@ class DashboardSnapshot {
     required this.openLotCount,
     required this.closedCount,
     required this.goldHoldingG,
+    this.coinHolding = 0,
     this.holdingsValue = 0,
     this.chequeNav = ChequeNavEffect.zero,
     this.valuation,
@@ -50,7 +51,11 @@ class DashboardSnapshot {
   final String yearKey;
   final int openLotCount;
   final int closedCount;
+  /// Open bullion, in 18k-equivalent grams. Coins are [coinHolding] pieces.
   final double goldHoldingG;
+
+  /// Open coin pieces. Already inside [holdingsValue]; not added to NAV again.
+  final double coinHolding;
 
   /// Mark-to-market of open holdings, before cheques.
   final double holdingsValue;
@@ -136,6 +141,7 @@ class DashboardSnapshot {
     );
 
     var goldG = 0.0;
+    var coinN = 0.0;
     var openLots = 0;
     final notesById = {
       for (final a in assets)
@@ -145,7 +151,9 @@ class DashboardSnapshot {
       if (t.quantity <= _eps) continue;
       openLots++;
       final notes = notesById[t.assetId] ?? '';
-      if (TradeService.isGoldAsset(t.assetName, t.assetSymbol, notes)) {
+      if (TradeService.isCoinAsset(t.assetName, t.assetSymbol, notes)) {
+        coinN += t.quantity;
+      } else if (TradeService.isGoldAsset(t.assetName, t.assetSymbol, notes)) {
         // Report 18k-equivalent grams so mixed karat lots stay comparable.
         final frac = parseGoldPurityFraction(
               parseAssetNotes(notes).meta.purity,
@@ -166,6 +174,7 @@ class DashboardSnapshot {
       openLotCount: openLots,
       closedCount: closedTrades.length,
       goldHoldingG: goldG,
+      coinHolding: coinN,
       holdingsValue: holdingsValue,
       chequeNav: chequeNav,
       valuation: valuation,

@@ -27,6 +27,12 @@ String gNum(num v, {int decimals = 3}) {
 
 String gGrams(num g) => '${gNum(g)} گرم';
 
+/// `۳ عدد` — whole counts drop the fraction.
+String gCount(num n) {
+  final whole = n.isFinite && (n - n.roundToDouble()).abs() < 1e-6;
+  return '${gNum(n, decimals: whole ? 0 : 2)} عدد';
+}
+
 /// `+1.2٪` with a correctly placed sign.
 String gPct(num v, {int decimals = 1, bool sign = true}) {
   final x = v.isFinite ? v : 0;

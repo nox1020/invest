@@ -23,6 +23,8 @@ class PortfolioValueBreakdown extends StatelessWidget {
     final holdings = snap.holdingsValue;
     final goldG = snap.goldHoldingG;
     final goldValue = val?.goldValue ?? 0;
+    final coinCount = val?.coinCount ?? snap.coinHolding;
+    final coinValue = val?.coinValue ?? 0;
     final nav = snap.marketValue;
     final fundCash = val?.goldFundCash ?? 0;
     final hasFundCash = fundCash.abs() >= 0.5;
@@ -39,10 +41,12 @@ class PortfolioValueBreakdown extends StatelessWidget {
         border: Border.all(color: AppTheme.border),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (goldG > 0 || fundCash.abs() >= 0.5)
+        if (goldG > 0 || coinCount > 0 || fundCash.abs() >= 0.5)
           _GoldBlock(
             goldG: goldG,
             goldValue: goldValue,
+            coinCount: coinCount,
+            coinValue: coinValue,
             fundCash: fundCash,
             share: nav > 0 ? goldShare : null,
             onTap: onOpenGoldFund,
@@ -105,6 +109,8 @@ class _GoldBlock extends StatelessWidget {
   const _GoldBlock({
     required this.goldG,
     required this.goldValue,
+    required this.coinCount,
+    required this.coinValue,
     required this.fundCash,
     required this.share,
     required this.onTap,
@@ -112,6 +118,8 @@ class _GoldBlock extends StatelessWidget {
 
   final double goldG;
   final double goldValue;
+  final double coinCount;
+  final double coinValue;
   final double fundCash;
   final double? share;
   final VoidCallback? onTap;
@@ -145,6 +153,12 @@ class _GoldBlock extends StatelessWidget {
               style: const TextStyle(color: AppTheme.title, fontSize: 13, fontWeight: FontWeight.w800)),
         ]),
         PortfolioValueBreakdown._row('ارزش (معادل ۱۸ عیار)', fa(formatMoney(goldValue))),
+        if (coinCount > 0)
+          PortfolioValueBreakdown._row(
+            'سکه',
+            fa('${formatNumber(coinCount, decimals: coinCount == coinCount.roundToDouble() ? 0 : 2)} عدد · ${formatCompactToman(coinValue)}'),
+            key: const ValueKey('pv-coin-count'),
+          ),
         if (fundCash.abs() >= 0.5)
           PortfolioValueBreakdown._row('نقد صندوق طلا', fa(formatMoney(fundCash)),
               c: fundCash < 0 ? AppTheme.negative : AppTheme.positive, key: const ValueKey('pv-gold-fund-cash')),

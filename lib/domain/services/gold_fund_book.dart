@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:invest/domain/models/asset.dart';
 import 'package:invest/domain/models/asset_meta.dart';
+import 'package:invest/domain/models/coin_type.dart';
 import 'package:invest/domain/models/commodity_quote.dart';
 import 'package:invest/domain/models/gold_cash_entry.dart';
 import 'package:invest/domain/models/trade.dart';
@@ -96,6 +97,33 @@ class GoldQuote {
   }
 }
 
+/// One coin holding (pieces of a single mint) inside the fund.
+class CoinHolding {
+  const CoinHolding({
+    required this.asset,
+    required this.type,
+    required this.lots,
+    required this.metrics,
+  });
+
+  final Asset asset;
+  final CoinType? type;
+  final List<Trade> lots;
+  final HoldingMetrics metrics;
+
+  double get count => metrics.quantity;
+  double get value => metrics.marketValue;
+  double get cost => metrics.costBasis;
+  double get unrealized => value - cost;
+  double get unrealizedPct => cost <= _eps ? 0 : unrealized / cost * 100;
+
+  /// Fee-inclusive average toman paid per coin.
+  double get avgCost => count <= _eps ? 0 : cost / count;
+
+  /// 18k-gram equivalent of the open pieces. A side figure, not the value.
+  double get grams18 => type == null ? 0 : count * type!.grams18;
+}
+
 /// One gold asset (طلا, not سکه) with its open lots.
 class GoldHolding {
   const GoldHolding({
@@ -145,6 +173,8 @@ class GoldCashRow {
     required this.balance,
     this.entry,
     this.grams = 0,
+    this.pieces = 0,
+    this.coinType,
     this.assetName = '',
     this.opId = '',
     this.tradeIds = const [],
@@ -161,6 +191,10 @@ class GoldCashRow {
   final double balance;
   final GoldCashEntry? entry;
   final double grams;
+
+  /// Piece count when this row is a coin buy or sell.
+  final double pieces;
+  final CoinType? coinType;
   final String assetName;
   final String opId;
   final List<int> tradeIds;
@@ -175,6 +209,8 @@ class GoldCashRow {
         balance: b,
         entry: entry,
         grams: grams,
+        pieces: pieces,
+        coinType: coinType,
         assetName: assetName,
         opId: opId,
         tradeIds: tradeIds,
@@ -186,16 +222,20 @@ class GoldCashRow {
 class GoldFundBook {
   const GoldFundBook({
     required this.holdings,
+    this.coins = const [],
     required this.quote,
     required this.cashRows,
     required this.realized,
     required this.sellCount,
     required this.inG18,
     required this.outG18,
+    this.coinRealized = 0,
+    this.coinSellCount = 0,
   });
 
   static const empty = GoldFundBook(
     holdings: [],
+    coins: [],
     quote: GoldQuote.none,
     cashRows: [],
     realized: 0,
@@ -205,6 +245,9 @@ class GoldFundBook {
   );
 
   final List<GoldHolding> holdings;
+
+  /// Open coin holdings, one asset per mint when the book can tell them apart.
+  final List<CoinHolding> coins;
   final GoldQuote quote;
 
   /// Oldest first, each with the running balance.
@@ -218,27 +261,51 @@ class GoldFundBook {
   final double inG18;
   final double outG18;
 
+  /// Σ realized P&L of closed coin lots.
+  final double coinRealized;
+
+  /// Closed coin lots.
+  final int coinSellCount;
+
   double get holdingG18 => holdings.fold(0.0, (s, h) => s + h.grams18);
   double get value => holdings.fold(0.0, (s, h) => s + h.value);
   double get cost => holdings.fold(0.0, (s, h) => s + h.cost);
   double get unrealized => value - cost;
   double get unrealizedPct => cost <= _eps ? 0 : unrealized / cost * 100;
 
+  double get coinCount => coins.fold(0.0, (s, h) => s + h.count);
+  double get coinValue => coins.fold(0.0, (s, h) => s + h.value);
+  double get coinCost => coins.fold(0.0, (s, h) => s + h.cost);
+  double get coinUnrealized => coinValue - coinCost;
+
+  /// 18k-gram equivalent of open coins. Side figure only.
+  double get coinGrams18 => coins.fold(0.0, (s, h) => s + h.grams18);
+
   /// Fee-inclusive cost per 18k-equivalent gram.
   double get avgCost18 => holdingG18 <= _eps ? 0 : cost / holdingG18;
 
   double get cash => cashRows.isEmpty ? 0 : cashRows.last.balance;
-  double get total => value + cash;
-  double get totalPnl => unrealized + realized;
 
-  /// Gold's share of [total] (0–1); null when there is nothing.
+  /// Bullion value + coin value + fund cash. Coins are not added again
+  /// outside this book: portfolio NAV already counts them as holdings.
+  double get total => value + coinValue + cash;
+  double get totalUnrealized => unrealized + coinUnrealized;
+  double get totalRealized => realized + coinRealized;
+  double get totalPnl => totalUnrealized + totalRealized;
+
+  /// Gold bullion's share of the fund (0–1); null when there is nothing.
   double? get goldShare {
-    final t = value + math.max(0, cash);
+    final t = value + coinValue + math.max(0, cash);
     if (t <= _eps) return null;
     return value / t;
   }
 
-  bool get hasAnything => holdings.isNotEmpty || cashRows.isNotEmpty || sellCount > 0;
+  bool get hasAnything =>
+      holdings.isNotEmpty ||
+      coins.isNotEmpty ||
+      cashRows.isNotEmpty ||
+      sellCount > 0 ||
+      coinSellCount > 0;
 
   bool get hasCash => cashRows.isNotEmpty;
 
@@ -257,6 +324,20 @@ class GoldFundBook {
   }
 
   GoldHolding? holdingFor(int assetId) => holdings.where((h) => h.asset.id == assetId).firstOrNull;
+
+  CoinHolding? coinHoldingFor(int assetId) =>
+      coins.where((h) => h.asset.id == assetId).firstOrNull;
+
+  /// Open pieces of [type] (summed if several assets share the mint).
+  double heldCoins(CoinType type) => coins
+      .where((h) => h.type == type)
+      .fold(0.0, (s, h) => s + h.count);
+
+  List<Trade> openLotsOf(CoinType type) => [
+        for (final h in coins)
+          if (h.type == type)
+            for (final t in h.lots) t,
+      ];
 
   /// The biggest gold holding (default target of the calculator).
   GoldHolding? get mainHolding {
@@ -282,42 +363,76 @@ class GoldFundBook {
     GoldQuote quote = GoldQuote.none,
   }) {
     bool isGold(Asset a) => TradeService.isGoldAsset(a.name, a.symbol, a.notes);
+    bool isCoin(Asset a) => TradeService.isCoinAsset(a.name, a.symbol, a.notes);
     final gold = {
       for (final a in assets)
         if (a.id != null && isGold(a)) a.id!: a
     };
+    final coinAssets = {
+      for (final a in assets)
+        if (a.id != null && isCoin(a)) a.id!: a
+    };
     double purityOf(Asset a) => parseGoldPurityFraction(parseAssetNotes(a.notes).meta.purity) ?? k18GoldPurity;
+    CoinType? typeOf(Asset a) => detectCoinType(name: a.name, symbol: a.symbol, notes: a.notes);
 
     final holdings = <GoldHolding>[];
+    final coinHoldings = <CoinHolding>[];
     for (final h in HoldingMetrics.activeHoldings(assets: assets, openTrades: openTrades)) {
       final id = h.asset.id;
-      if (id == null || !gold.containsKey(id)) continue;
-      holdings.add(GoldHolding(
-        asset: h.asset,
-        purity: purityOf(h.asset),
-        lots: [
-          for (final t in openTrades)
-            if (t.assetId == id && t.quantity > _eps) t,
-        ],
-        metrics: h.metrics,
-      ));
+      if (id == null) continue;
+      if (gold.containsKey(id)) {
+        holdings.add(GoldHolding(
+          asset: h.asset,
+          purity: purityOf(h.asset),
+          lots: [
+            for (final t in openTrades)
+              if (t.assetId == id && t.quantity > _eps) t,
+          ],
+          metrics: h.metrics,
+        ));
+      } else if (coinAssets.containsKey(id)) {
+        coinHoldings.add(CoinHolding(
+          asset: h.asset,
+          type: typeOf(h.asset),
+          lots: [
+            for (final t in openTrades)
+              if (t.assetId == id && t.quantity > _eps) t,
+          ],
+          metrics: h.metrics,
+        ));
+      }
     }
     holdings.sort((a, b) => b.grams18.compareTo(a.grams18));
+    coinHoldings.sort((a, b) {
+      final ai = a.type?.index ?? 99;
+      final bi = b.type?.index ?? 99;
+      if (ai != bi) return ai.compareTo(bi);
+      return b.value.compareTo(a.value);
+    });
 
     var inG = 0.0, outG = 0.0, realized = 0.0, sells = 0;
+    var coinRealized = 0.0, coinSells = 0;
     for (final t in [...openTrades, ...closedTrades]) {
-      final a = gold[t.assetId];
-      if (a == null || t.quantity <= _eps) continue;
-      final g18 = t.quantity * purityOf(a) / k18GoldPurity;
-      inG += g18;
-      if (t.isClosed) {
-        outG += g18;
-        realized += t.realizedPnl ?? 0;
-        sells++;
+      if (t.quantity <= _eps) continue;
+      final g = gold[t.assetId];
+      if (g != null) {
+        final g18 = t.quantity * purityOf(g) / k18GoldPurity;
+        inG += g18;
+        if (t.isClosed) {
+          outG += g18;
+          realized += t.realizedPnl ?? 0;
+          sells++;
+        }
+        continue;
+      }
+      if (coinAssets.containsKey(t.assetId) && t.isClosed) {
+        coinRealized += t.realizedPnl ?? 0;
+        coinSells++;
       }
     }
 
-    // Cash rows: manual entries + tagged trades grouped by operation id.
+    // Cash rows: manual entries + tagged gold and coin trades, grouped by
+    // operation id. A tag on any other asset is still ignored.
     final rows = <GoldCashRow>[];
     for (final e in ledger) {
       if (e.deleted) continue;
@@ -333,26 +448,55 @@ class GoldFundBook {
     }
     final buys = <String, _Agg>{};
     final sellsAgg = <String, _Agg>{};
-    String nameOf(Trade t) => t.assetName.isNotEmpty ? t.assetName : (gold[t.assetId]?.name ?? '');
+    String nameOf(Trade t) {
+      if (t.assetName.isNotEmpty) return t.assetName;
+      return gold[t.assetId]?.name ?? coinAssets[t.assetId]?.name ?? '';
+    }
+
+    CoinType? coinOf(Trade t) {
+      final a = coinAssets[t.assetId];
+      if (a == null) return null;
+      return typeOf(a);
+    }
+
     for (final t in [...openTrades, ...closedTrades]) {
-      // Only gold (not coins); a tag on anything else is ignored.
-      if (t.quantity <= _eps || !gold.containsKey(t.assetId)) continue;
+      final isG = gold.containsKey(t.assetId);
+      final isC = coinAssets.containsKey(t.assetId);
+      if (t.quantity <= _eps || (!isG && !isC)) continue;
+      final mint = isC ? coinOf(t) : null;
+      // Keep gold and coin pieces of one id apart so a mixed op still
+      // shows the right unit.
+      String keyFor(String id, String bare) =>
+          id.isEmpty ? bare : (isC ? '$id#c' : id);
       final bId = goldFundTagId(t.buyNote);
       if (bId != null) {
-        final key = bId.isEmpty ? 'b#${t.id}' : bId;
-        (buys[key] ??= _Agg(key, t.buyDate, nameOf(t), t.createdAt))
+        final key = keyFor(bId, 'b#${t.id}');
+        final agg = buys[key] ??= _Agg(bId, t.buyDate, nameOf(t), t.createdAt);
+        agg
           ..amount -= t.buyCost
-          ..grams += t.quantity
           ..ids.add(t.id ?? 0);
+        if (isC) {
+          agg.pieces += t.quantity;
+          agg.noteCoin(mint);
+        } else {
+          agg.grams += t.quantity;
+        }
       }
       if (t.isClosed && t.sellPrice != null) {
         final sId = goldFundTagId(t.sellNote);
         if (sId != null) {
-          final key = sId.isEmpty ? 's#${t.id}' : sId;
-          (sellsAgg[key] ??= _Agg(key, t.sellDate ?? t.buyDate, nameOf(t), t.updatedAt))
+          final key = keyFor(sId, 's#${t.id}');
+          final agg = sellsAgg[key] ??=
+              _Agg(sId, t.sellDate ?? t.buyDate, nameOf(t), t.updatedAt);
+          agg
             ..amount += t.quantity * t.sellPrice! - t.sellFee
-            ..grams += t.quantity
             ..ids.add(t.id ?? 0);
+          if (isC) {
+            agg.pieces += t.quantity;
+            agg.noteCoin(mint);
+          } else {
+            agg.grams += t.quantity;
+          }
         }
       }
     }
@@ -372,12 +516,15 @@ class GoldFundBook {
 
     return GoldFundBook(
       holdings: holdings,
+      coins: coinHoldings,
       quote: quote,
       cashRows: withBal,
       realized: realized,
       sellCount: sells,
       inG18: inG,
       outG18: outG,
+      coinRealized: coinRealized,
+      coinSellCount: coinSells,
     );
   }
 }
@@ -390,18 +537,34 @@ class _Agg {
   final String created;
   double amount = 0;
   double grams = 0;
+  double pieces = 0;
+  CoinType? coinType;
+  bool mixedCoin = false;
   final List<int> ids = [];
+
+  void noteCoin(CoinType? type) {
+    if (mixedCoin) return;
+    if (coinType == null) {
+      coinType = type;
+    } else if (type != coinType) {
+      mixedCoin = true;
+      coinType = null;
+    }
+  }
 
   GoldCashRow row(GoldCashRowKind kind) => GoldCashRow(
         kind: kind,
         date: date,
         amount: amount,
         balance: 0,
-        grams: grams,
+        grams: pieces > _eps ? 0 : grams,
+        pieces: pieces,
+        coinType: mixedCoin ? null : coinType,
         assetName: name,
         opId: op,
         tradeIds: List.unmodifiable(ids),
         // A gap deposit for a buy sorts before it (same date, «1|» < «2|»).
-        sortKey: '$date|${kind == GoldCashRowKind.buy ? 2 : 3}|$created',
+        // The op id keeps two same-day rows ordered.
+        sortKey: '$date|${kind == GoldCashRowKind.buy ? 2 : 3}|$created|$op',
       );
 }

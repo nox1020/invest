@@ -78,9 +78,11 @@ class CommodityQuote {
         'coin' => Icons.monetization_on_outlined,
         'btc' => Icons.currency_bitcoin_rounded,
         'eth' => Icons.token_outlined,
-        _ => id.startsWith('wallex_')
-            ? Icons.currency_exchange_rounded
-            : Icons.show_chart_rounded,
+        _ => id.startsWith('coin_')
+            ? Icons.monetization_on_outlined
+            : id.startsWith('wallex_')
+                ? Icons.currency_exchange_rounded
+                : Icons.show_chart_rounded,
       };
 
   CommodityQuote copyWith({
@@ -185,7 +187,16 @@ class CommodityQuote {
 /// 18-karat gold is 75% pure; CoinGecko/spot quotes are 24k.
 const k18GoldPurity = 0.75;
 
-/// Full Bahar Azadi coin: 8.133g at 900 purity → grams of 18k equivalent.
+/// Full Bahar Azadi / Emami coin: 8.133g at 900 purity → grams of 18k equivalent.
 const kFullCoinMassGrams = 8.133;
 const kFullCoinPurity = 0.900;
 const kFullCoin18kGrams = kFullCoinMassGrams * kFullCoinPurity / k18GoldPurity;
+
+/// سکه گرمی: 1.01g at 900 fineness → 18k-equivalent grams (a side figure only).
+const kGeramiCoinMassGrams = 1.01;
+const kGeramiCoin18kGrams =
+    kGeramiCoinMassGrams * kFullCoinPurity / k18GoldPurity;
+
+/// Unit on a coin quote that is a live bazaar print (toman per piece).
+/// The melt index row stays `toman` so it is never applied to holdings.
+const kLiveCoinUnit = 'toman_per_coin';

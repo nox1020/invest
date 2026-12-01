@@ -119,6 +119,10 @@ const priceAlertCatalog = <PriceAlertInstrument>[
     unit: 'toman_per_gram',
   ),
   PriceAlertInstrument(id: 'coin', name: 'سکه تمام', symbol: 'COIN'),
+  PriceAlertInstrument(id: 'coin_bahar', name: 'سکه بهار آزادی', symbol: 'COIN'),
+  PriceAlertInstrument(id: 'coin_nim', name: 'نیم سکه', symbol: 'COIN'),
+  PriceAlertInstrument(id: 'coin_rob', name: 'ربع سکه', symbol: 'COIN'),
+  PriceAlertInstrument(id: 'coin_gerami', name: 'سکه گرمی', symbol: 'COIN'),
   PriceAlertInstrument(id: 'btc', name: 'بیت‌کوین', symbol: 'BTC'),
   PriceAlertInstrument(id: 'eth', name: 'اتریوم', symbol: 'ETH'),
 ];

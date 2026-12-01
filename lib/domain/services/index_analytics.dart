@@ -47,10 +47,19 @@ const kIndexGroupSpecs = <IndexGroupSpec>[
 ];
 
 const kFxLiquidityOrder = ['usdt', 'usd', 'eur', 'gbp', 'aed', 'try'];
-const kInflationHedgeOrder = ['gold', 'coin'];
+const kInflationHedgeOrder = [
+  'gold',
+  'coin',
+  'coin_bahar',
+  'coin_nim',
+  'coin_rob',
+  'coin_gerami',
+];
 const kRiskAssetOrder = ['btc', 'eth'];
 
-IndexQuoteGroup indexGroupForId(String id) => switch (id) {
+IndexQuoteGroup indexGroupForId(String id) {
+  if (id.startsWith('coin_')) return IndexQuoteGroup.inflationHedge;
+  return switch (id) {
       'usdt' ||
       'usd' ||
       'eur' ||
@@ -62,8 +71,11 @@ IndexQuoteGroup indexGroupForId(String id) => switch (id) {
       'btc' || 'eth' => IndexQuoteGroup.riskAsset,
       _ => IndexQuoteGroup.other,
     };
+}
 
-String indexRoleLabel(CommodityQuote quote) => switch (quote.id) {
+String indexRoleLabel(CommodityQuote quote) {
+  if (quote.id.startsWith('coin_')) return 'سکه · قیمت زنده';
+  return switch (quote.id) {
       'usdt' => 'لنگر بازار آزاد',
       'usd' => 'معادل نقدی دلار',
       'eur' => 'ارز متقاطع · یورو',
@@ -71,11 +83,12 @@ String indexRoleLabel(CommodityQuote quote) => switch (quote.id) {
       'aed' => 'ارز متقاطع · درهم',
       'try' => 'ارز متقاطع · لیر',
       'gold' => 'پوشش تورم · ۱۸ عیار',
-      'coin' => 'سکه تمام بهار',
+      'coin' => quote.unit == kLiveCoinUnit ? 'سکه امامی' : 'سکه تمام (تقریبی)',
       'btc' => 'دارایی ریسکی',
       'eth' => 'دارایی ریسکی',
       _ => quote.symbol.trim().isEmpty ? 'بازار تومان' : quote.symbol,
     };
+}
 
 class IndexGroupedQuotes {
   const IndexGroupedQuotes({required this.spec, required this.quotes});

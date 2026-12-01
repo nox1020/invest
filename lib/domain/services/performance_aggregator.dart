@@ -52,7 +52,7 @@ extension PerfDomainX on PerfDomain {
 
 PerfDomain perfDomainFromAssetKind(AssetKind kind) => switch (kind) {
   AssetKind.property => PerfDomain.property,
-  AssetKind.gold => PerfDomain.gold,
+  AssetKind.gold || AssetKind.coin => PerfDomain.gold,
   AssetKind.cash => PerfDomain.cash,
   AssetKind.crypto => PerfDomain.crypto,
   AssetKind.stock => PerfDomain.stock,

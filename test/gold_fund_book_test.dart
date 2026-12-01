@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:invest/config/app_config.dart';
 import 'package:invest/domain/models/asset.dart';
+import 'package:invest/domain/models/coin_type.dart';
 import 'package:invest/domain/models/gold_cash_entry.dart';
 import 'package:invest/domain/models/trade.dart';
 import 'package:invest/domain/services/gold_calc.dart';
@@ -210,7 +211,7 @@ void main() {
       _closed(16, 1, 1, 10000000, 14000000, sellFee: 28571, sellNote: '[gf:op2]', sellDate: '2026-02-01'),
       // Sold outside the fund: realized counts, cash does not.
       _closed(17, 1, 1, 10000000, 13000000, sellDate: '2026-01-20'),
-      // Coins are not part of the fund.
+      // Tagged coin round-trip moves fund cash and stays out of the gram totals.
       _closed(18, 3, 1, 70000000, 85000000, note: '[gf:zz]', sellNote: '[gf:zz]'),
     ];
     final ledger = [
@@ -238,7 +239,13 @@ void main() {
       expect(book.holdingG18, closeTo(14, 1e-9));
       expect(book.mainHolding!.asset.id, 1);
       expect(h1.calcLots.map((l) => l.id), [10, 11]);
+      expect(book.coins.map((h) => h.asset.id), [3]);
+      expect(book.coins.single.type, CoinType.emami);
+      expect(book.coins.single.count, 1);
+      expect(book.coinValue, 90000000);
+      expect(book.coinCost, 80000000);
       expect(book.value, 10 * 14000000 + 3 * 18000000);
+      expect(book.total, closeTo(book.value + book.coinValue + book.cash, 1e-6));
       expect(book.cost, 8 * 9850000 + 2 * 12400000 + 80000 + 3 * 16000000);
       expect(book.unrealized, book.value - book.cost);
       expect(book.avgCost18, closeTo(book.cost / 14, 1e-6));
@@ -248,9 +255,11 @@ void main() {
       expect(book.inG18, closeTo(10 + 4 + 10.5 + 1 + 1, 1e-9));
       expect(book.outG18, closeTo(12.5, 1e-9));
       expect(book.sellCount, 3);
+      expect(book.coinSellCount, 1);
       final r = closed.take(3).fold<double>(0, (s, t) => s + t.realizedPnl!);
       expect(book.realized, closeTo(r, 1e-6));
-      expect(book.totalPnl, closeTo(book.unrealized + r, 1e-6));
+      expect(book.coinRealized, closeTo(closed[3].realizedPnl!, 1e-6));
+      expect(book.totalPnl, closeTo(book.unrealized + book.coinUnrealized + r + book.coinRealized, 1e-6));
     });
 
     test('cash: manual rows + tagged trades grouped by operation, running balance', () {
@@ -259,7 +268,9 @@ void main() {
         GoldCashRowKind.manual, // opening 2025-11-01
         GoldCashRowKind.manual, // gap deposit sorts before its buy
         GoldCashRowKind.buy, // op1: lot 11 + closed 15
+        GoldCashRowKind.buy, // coin zz
         GoldCashRowKind.sell, // op2: closed 15 + 16
+        GoldCashRowKind.sell, // coin zz
         GoldCashRowKind.manual, // withdraw
       ]);
       final buy = rows[2];
@@ -267,22 +278,32 @@ void main() {
       expect(buy.grams, closeTo(12.5, 1e-9));
       expect(buy.amount, closeTo(-(2 * 12400000 + 80000 + 10.5 * 12400000 + 420000), 1e-6));
       expect(buy.tradeIds.toSet(), {11, 15});
-      final sell = rows[3];
+      final sell = rows[4];
       expect(sell.amount, closeTo(10.5 * 14000000 - 300000 + 14000000 - 28571, 1e-6));
       expect(sell.grams, closeTo(11.5, 1e-9));
+      final coinBuy = rows[3];
+      expect(coinBuy.opId, 'zz');
+      expect(coinBuy.pieces, 1);
+      expect(coinBuy.grams, 0);
+      expect(coinBuy.coinType, CoinType.emami);
+      expect(coinBuy.amount, closeTo(-70000000, 1e-6));
+      final coinSell = rows[5];
+      expect(coinSell.pieces, 1);
+      expect(coinSell.coinType, CoinType.emami);
+      expect(coinSell.amount, closeTo(85000000, 1e-6));
       var bal = 0.0;
       for (final r in rows) {
         bal += r.amount;
         expect(r.balance, closeTo(bal, 1e-6));
       }
       expect(book.cash, closeTo(bal, 1e-6));
-      expect(book.total, closeTo(book.value + book.cash, 1e-6));
+      expect(book.total, closeTo(book.value + book.coinValue + book.cash, 1e-6));
       expect(rows.every((r) => r.isAuto == (r.kind != GoldCashRowKind.manual)), isTrue);
     });
 
     test('derived ratios', () {
       final share = book.goldShare!;
-      expect(share, closeTo(book.value / (book.value + book.cash), 1e-9));
+      expect(share, closeTo(book.value / (book.value + book.coinValue + book.cash), 1e-9));
       expect(book.breakEvenSell18(0.5), closeTo(book.avgCost18 / 0.995, 1e-6));
       expect(book.buyingPowerG18(0.5), closeTo(book.cash / (book.quote.ask * 1.005), 1e-9));
       expect(book.cashEffectOf(closed[1]), closeTo(14000000 - 28571, 1e-6));

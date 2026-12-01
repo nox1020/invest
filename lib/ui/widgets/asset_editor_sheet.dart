@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:invest/domain/models/asset.dart';
 import 'package:invest/domain/models/asset_kind.dart';
 import 'package:invest/domain/models/asset_meta.dart';
+import 'package:invest/domain/models/coin_type.dart';
+import 'package:invest/domain/services/coin_trade.dart';
 import 'package:invest/domain/models/trade.dart';
 import 'package:invest/domain/services/buy_usd_suggest.dart';
 import 'package:invest/domain/services/live_toman_price.dart';
@@ -175,6 +177,9 @@ class _AssetEditorSheetState extends State<_AssetEditorSheet> {
   // Gold
   late final TextEditingController _purityCtrl;
 
+  // Coin
+  late CoinType _coinType;
+
   // Optional USD buy unit price (all kinds)
   late final TextEditingController _buyUsdCtrl;
   late final TextEditingController _buyFxCtrl;
@@ -275,6 +280,13 @@ class _AssetEditorSheetState extends State<_AssetEditorSheet> {
     );
     _colorCtrl = TextEditingController(text: meta.color ?? '');
     _purityCtrl = TextEditingController(text: meta.purity ?? '');
+    _coinType = coinTypeById(meta.coinType) ??
+        detectCoinType(
+          name: edit?.name ?? '',
+          symbol: edit?.symbol ?? '',
+          notes: edit?.notes ?? '',
+        ) ??
+        CoinType.emami;
     _buyUsdCtrl = TextEditingController(
       text: seedUsd == null || seedUsd <= 0 ? '' : _formatQty(seedUsd),
     );
@@ -452,6 +464,13 @@ class _AssetEditorSheetState extends State<_AssetEditorSheet> {
       if (kind == AssetKind.gold && _purityCtrl.text.trim().isEmpty) {
         _purityCtrl.text = '18';
       }
+      if (kind == AssetKind.coin) {
+        _coinType = detectCoinType(
+              name: _nameCtrl.text,
+              symbol: _symbolCtrl.text,
+            ) ??
+            _coinType;
+      }
       if (_symbolCtrl.text.trim().isEmpty ||
           AssetKind.values
               .any((k) => k.defaultSymbol == _symbolCtrl.text.trim())) {
@@ -471,7 +490,8 @@ class _AssetEditorSheetState extends State<_AssetEditorSheet> {
     if (_isEdit || _currentManual) return;
     if (_kind != AssetKind.crypto &&
         _kind != AssetKind.cash &&
-        _kind != AssetKind.gold) {
+        _kind != AssetKind.gold &&
+        _kind != AssetKind.coin) {
       return;
     }
     if (!mounted) return;
@@ -481,7 +501,9 @@ class _AssetEditorSheetState extends State<_AssetEditorSheet> {
       symbol: _symbolCtrl.text,
       notes: encodeAssetNotes(
         kind: _kind,
-        meta: AssetMeta(purity: _purityCtrl.text),
+        meta: _kind == AssetKind.coin
+            ? AssetMeta(coinType: _coinType.id)
+            : AssetMeta(purity: _purityCtrl.text),
       ),
       quotes: [...state.commodityIndex, ...state.wallexMarkets],
       usdtTmn: state.liveUsdt ?? state.settings.usdtTmnRate,
@@ -528,6 +550,8 @@ class _AssetEditorSheetState extends State<_AssetEditorSheet> {
         );
       case AssetKind.gold:
         return AssetMeta(purity: _purityCtrl.text, buyPriceUsd: usd);
+      case AssetKind.coin:
+        return AssetMeta(coinType: _coinType.id, buyPriceUsd: usd);
       case AssetKind.crypto:
         if (usd == null && fx == null) return AssetMeta.empty;
         return AssetMeta(buyPriceUsd: usd, buyUsdTmn: fx);
@@ -566,6 +590,10 @@ class _AssetEditorSheetState extends State<_AssetEditorSheet> {
     }
     if (current < 0 || buy < 0 || qty < 0) {
       setState(() => _error = 'مقادیر منفی مجاز نیست.');
+      return;
+    }
+    if (_kind == AssetKind.coin && qty > 0 && parseCoinCount(_qtyCtrl.text) == null) {
+      setState(() => _error = 'تعداد سکه باید عدد درست و بزرگ‌تر از صفر باشد.');
       return;
     }
 
@@ -682,7 +710,8 @@ class _AssetEditorSheetState extends State<_AssetEditorSheet> {
                 _kind == AssetKind.stock ||
                 _kind == AssetKind.cash ||
                 _kind == AssetKind.other ||
-                _kind == AssetKind.gold)
+                _kind == AssetKind.gold ||
+                _kind == AssetKind.coin)
               _field(
                 _symbolCtrl,
                 label: _kind == AssetKind.cash ? 'ارز / نماد' : 'نماد',
@@ -855,6 +884,34 @@ class _AssetEditorSheetState extends State<_AssetEditorSheet> {
               _currentManual = false;
               _maybeSuggestLiveCurrent();
             },
+          ),
+        ];
+      case AssetKind.coin:
+        return [
+          const Text(
+            'نوع سکه',
+            textAlign: TextAlign.right,
+            style: TextStyle(color: AppTheme.muted, fontSize: 12),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.end,
+            children: [
+              for (final type in CoinType.values)
+                _UsageChip(
+                  label: type.label,
+                  selected: _coinType == type,
+                  onTap: () {
+                    setState(() {
+                      _coinType = type;
+                      _currentManual = false;
+                    });
+                    _maybeSuggestLiveCurrent();
+                  },
+                ),
+            ],
           ),
         ];
       case AssetKind.cash:

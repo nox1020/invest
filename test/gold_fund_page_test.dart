@@ -168,6 +168,19 @@ Future<void> _pump(WidgetTester tester, AppState s, Widget home,
   }
 }
 
+Future<void> _scrollTap(WidgetTester tester, String key) async {
+  final target = find.byKey(ValueKey(key));
+  await tester.scrollUntilVisible(
+    target,
+    240,
+    scrollable: find
+        .descendant(of: find.byKey(const ValueKey('gf-list')), matching: find.byType(Scrollable))
+        .first,
+  );
+  await tester.ensureVisible(target);
+  await tester.tap(target);
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -285,7 +298,7 @@ void main() {
   testWidgets('calculator: buy online by amount, jewelry by weight, sell FIFO and manual', (tester) async {
     final s = _state();
     await _pump(tester, s, const GoldFundPage(), size: const Size(320, 900));
-    await tester.tap(find.byKey(const ValueKey('gf-buy')));
+    await _scrollTap(tester, 'gf-buy');
     await tester.pumpAndSettle();
     expect(find.byType(GoldCalcSheet), findsOneWidget);
     expect(find.byKey(const ValueKey('gc-record')), findsOneWidget);
@@ -360,7 +373,7 @@ void main() {
   testWidgets('calculator inputs: grouped Toman, «2,5» g is 2.5 g, Persian digits', (tester) async {
     final s = _state();
     await _pump(tester, s, const GoldFundPage(), size: const Size(320, 900));
-    await tester.tap(find.byKey(const ValueKey('gf-buy')));
+    await _scrollTap(tester, 'gf-buy');
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('gc-input')), '۱۰۰۰۰۰۰۰۰');
     await tester.pumpAndSettle();
@@ -379,7 +392,7 @@ void main() {
   testWidgets('calculator only-calc mode has no record button', (tester) async {
     final s = _state();
     await _pump(tester, s, const GoldFundPage(), size: const Size(320, 900));
-    await tester.tap(find.byKey(const ValueKey('gf-calc')));
+    await _scrollTap(tester, 'gf-calc');
     await tester.pumpAndSettle();
     expect(find.byType(GoldCalcSheet), findsOneWidget);
     expect(find.byKey(const ValueKey('gc-record')), findsNothing);
@@ -389,8 +402,7 @@ void main() {
   testWidgets('cash sheet: withdraw over balance is refused, mirror toggle', (tester) async {
     final s = _state();
     await _pump(tester, s, const GoldFundPage(), size: const Size(320, 900));
-    await tester.ensureVisible(find.byKey(const ValueKey('gf-withdraw')));
-    await tester.tap(find.byKey(const ValueKey('gf-withdraw')));
+    await _scrollTap(tester, 'gf-withdraw');
     await tester.pumpAndSettle();
     expect(find.byType(GoldCashSheet), findsOneWidget);
     expect(find.byKey(const ValueKey('gcs-mirror')), findsOneWidget);

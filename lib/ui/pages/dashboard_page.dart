@@ -404,6 +404,7 @@ extension _CompactDash on _DashboardBodyState {
     for (final h in snap.holdings) {
       switch (kindOf(h.asset)) {
         case AssetKind.gold:
+        case AssetKind.coin:
           gold.add(h);
         case AssetKind.cash:
         case AssetKind.crypto:
@@ -623,6 +624,7 @@ extension _CompactDash on _DashboardBodyState {
               ? fa('نقد صندوق طلا ${formatCompactToman(fundCash)}')
               : fa('${gold.length} دارایی · ${fa(formatCompactToman(goldV))}'
                   '${snap.goldHoldingG > 0 ? ' · ${formatGrams(snap.goldHoldingG)} ۱۸ عیار' : ''}'
+                  '${snap.coinHolding > 0 ? ' · ${formatNumber(snap.coinHolding, decimals: snap.coinHolding == snap.coinHolding.roundToDouble() ? 0 : 2)} سکه' : ''}'
                   '${nav > 0 ? ' · ${(goldV / nav * 100).round()}٪ سبد' : ''}'),
           value: goldPct == null ? null : signedPct(goldPct),
           valueColor: goldPct == null ? AppTheme.muted : toneOf(goldPct),

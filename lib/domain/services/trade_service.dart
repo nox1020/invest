@@ -3,6 +3,7 @@ import 'package:invest/data/repositories.dart';
 import 'package:invest/domain/models/asset.dart';
 import 'package:invest/domain/models/asset_kind.dart';
 import 'package:invest/domain/models/asset_meta.dart';
+import 'package:invest/domain/models/coin_type.dart';
 import 'package:invest/domain/models/commodity_quote.dart';
 import 'package:invest/domain/models/metrics.dart';
 import 'package:invest/domain/models/trade.dart';
@@ -32,6 +33,20 @@ class TradeService implements InvestMutations {
         AssetKind.gold;
   }
 
+  /// Minted coins (piece count). Unknown «سکه» names stay other, not coins,
+  /// so they are neither priced as a mint nor folded into bullion grams.
+  static bool isCoinAsset(String name,
+      [String symbol = '', String notes = '']) {
+    return detectAssetKind(name: name, symbol: symbol, notes: notes) ==
+        AssetKind.coin;
+  }
+
+  static CoinType? coinTypeOf(String name,
+      [String symbol = '', String notes = '']) {
+    if (!isCoinAsset(name, symbol, notes)) return null;
+    return detectCoinType(name: name, symbol: symbol, notes: notes);
+  }
+
   static bool isUsdtAsset(String name, [String symbol = '']) {
     final sym = symbol.trim().toUpperCase();
     final nm = name.trim().toLowerCase();
@@ -46,6 +61,8 @@ class TradeService implements InvestMutations {
   Future<GoldFundMetrics> goldFundMetrics() async {
     var openG = 0.0;
     var closedG = 0.0;
+    var openCoins = 0.0;
+    var closedCoins = 0.0;
     final notesById = {
       for (final a in await assets.listAll())
         if (a.id != null) a.id!: a.notes,
@@ -53,11 +70,20 @@ class TradeService implements InvestMutations {
     final all = [...await trades.listOpen(), ...await trades.listClosed()];
     for (final t in all) {
       final notes = notesById[t.assetId] ?? '';
+      final qty = t.quantity;
+      if (qty <= _eps) continue;
+      if (isCoinAsset(t.assetName, t.assetSymbol, notes)) {
+        // Pieces, not grams — never added to the 18k gram totals.
+        if (t.isClosed) {
+          closedCoins += qty;
+        } else {
+          openCoins += qty;
+        }
+        continue;
+      }
       if (!isGoldAsset(t.assetName, t.assetSymbol, notes)) {
         continue;
       }
-      final qty = t.quantity;
-      if (qty <= _eps) continue;
       // 18k-equivalent grams so mixed karat inventory stays comparable.
       final frac = parseGoldPurityFraction(
             parseAssetNotes(notes).meta.purity,
@@ -76,6 +102,9 @@ class TradeService implements InvestMutations {
       goldInG: clean(openG + closedG),
       goldOutG: clean(closedG),
       goldHoldingG: clean(openG),
+      coinIn: clean(openCoins + closedCoins),
+      coinOut: clean(closedCoins),
+      coinHolding: clean(openCoins),
     );
   }
 

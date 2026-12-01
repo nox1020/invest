@@ -5,11 +5,23 @@ class GoldFundMetrics {
     required this.goldInG,
     required this.goldOutG,
     required this.goldHoldingG,
+    this.coinIn = 0,
+    this.coinOut = 0,
+    this.coinHolding = 0,
   });
 
   final double goldInG;
   final double goldOutG;
   final double goldHoldingG;
+
+  /// Pieces bought (open + closed). Not grams.
+  final double coinIn;
+
+  /// Pieces sold.
+  final double coinOut;
+
+  /// Open pieces. Kept out of [goldHoldingG] so the gram figure stays bullion.
+  final double coinHolding;
 
   double get goldDebtG => goldHoldingG;
 }

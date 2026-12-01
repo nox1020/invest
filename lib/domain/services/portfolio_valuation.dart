@@ -31,6 +31,8 @@ class PortfolioValuation {
     required this.groups,
     required this.unpriced,
     required this.goldValue,
+    this.coinValue = 0,
+    this.coinCount = 0,
     this.goldFundCash = 0,
   });
 
@@ -45,8 +47,16 @@ class PortfolioValuation {
   /// or at zero when there is none).
   final List<Asset> unpriced;
 
-  /// Market value of gold holdings (inside [holdingsValue]).
+  /// Market value of bullion holdings (inside [holdingsValue]).
+  /// Coin value is [coinValue], also inside [holdingsValue], and is not
+  /// added to NAV a second time.
   final double goldValue;
+
+  /// Market value of coin holdings (pieces). Already inside [holdingsValue].
+  final double coinValue;
+
+  /// Open coin pieces.
+  final double coinCount;
 
   /// Cash parked in «صندوق طلا» (from its own ledger, not a holding).
   final double goldFundCash;
@@ -60,7 +70,7 @@ class PortfolioValuation {
     double goldFundCash = 0,
   }) {
     final holdings = HoldingMetrics.activeHoldings(assets: assets, openTrades: openTrades);
-    var value = 0.0, gold = 0.0;
+    var value = 0.0, gold = 0.0, coinValue = 0.0, coinCount = 0.0;
     final byKind = <AssetKind, double>{};
     final counts = <AssetKind, int>{};
     final unpriced = <Asset>[];
@@ -72,6 +82,10 @@ class PortfolioValuation {
           ? AssetKind.gold
           : detectAssetKind(name: a.name, symbol: a.symbol, notes: a.notes);
       if (kind == AssetKind.gold) gold += v;
+      if (kind == AssetKind.coin) {
+        coinValue += v;
+        coinCount += h.metrics.quantity;
+      }
       byKind[kind] = (byKind[kind] ?? 0) + v;
       counts[kind] = (counts[kind] ?? 0) + 1;
       if (a.currentPrice <= 0) unpriced.add(a);
@@ -87,6 +101,8 @@ class PortfolioValuation {
       groups: groups,
       unpriced: unpriced,
       goldValue: gold,
+      coinValue: coinValue,
+      coinCount: coinCount,
       goldFundCash: goldFundCash.isFinite ? goldFundCash : 0,
     );
   }

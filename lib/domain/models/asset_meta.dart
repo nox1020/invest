@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:invest/config/app_config.dart';
 import 'package:invest/domain/models/asset_kind.dart';
+import 'package:invest/domain/models/coin_type.dart';
 import 'package:invest/domain/utils/dates.dart';
 
 /// Type-specific asset details persisted as `[meta:{…}]` inside [Asset.notes].
@@ -21,6 +22,7 @@ class AssetMeta {
     this.mileageKm,
     this.color,
     this.purity,
+    this.coinType,
     this.buyPriceUsd,
     this.buyUsdTmn,
   });
@@ -58,6 +60,10 @@ class AssetMeta {
   /// طلا — عیار / خلوص
   final String? purity;
 
+  /// سکه — [CoinType.id] (`emami`, `bahar`, `nim`, `rob`, `gerami`).
+  /// Stored in notes meta so older Vinor servers keep it with the asset.
+  final String? coinType;
+
   /// بهای دلاری خرید واحد (ثبت دستی؛ برای دارایی‌های بدون لات باز)
   final double? buyPriceUsd;
 
@@ -78,6 +84,7 @@ class AssetMeta {
       mileageKm == null &&
       (color == null || color!.trim().isEmpty) &&
       (purity == null || purity!.trim().isEmpty) &&
+      coinTypeById(coinType) == null &&
       (buyPriceUsd == null || buyPriceUsd! <= 0) &&
       (buyUsdTmn == null || buyUsdTmn! <= 0);
 
@@ -100,6 +107,8 @@ class AssetMeta {
     put('mileageKm', mileageKm);
     put('color', color);
     put('purity', purity);
+    final coin = coinTypeById(coinType);
+    if (coin != null) put('coinType', coin.id);
     if (buyPriceUsd != null && buyPriceUsd! > 0) {
       put('buyPriceUsd', buyPriceUsd);
     }
@@ -144,6 +153,7 @@ class AssetMeta {
       mileageKm: asDouble(json['mileageKm'] ?? json['mileage']),
       color: asStr(json['color']),
       purity: asStr(json['purity'] ?? json['ayar']),
+      coinType: coinTypeById(asStr(json['coinType'] ?? json['coin_type']))?.id,
       buyPriceUsd: (usd != null && usd > 0) ? usd : null,
       buyUsdTmn: (fx != null && fx > 0) ? fx : null,
     );
@@ -161,6 +171,7 @@ class AssetMeta {
     double? mileageKm,
     String? color,
     String? purity,
+    String? coinType,
     double? buyPriceUsd,
     double? buyUsdTmn,
   }) =>
@@ -176,6 +187,7 @@ class AssetMeta {
         mileageKm: mileageKm ?? this.mileageKm,
         color: color ?? this.color,
         purity: purity ?? this.purity,
+        coinType: coinType ?? this.coinType,
         buyPriceUsd: buyPriceUsd ?? this.buyPriceUsd,
         buyUsdTmn: buyUsdTmn ?? this.buyUsdTmn,
       );
@@ -292,6 +304,9 @@ String assetMetaCardSummary(
       if (meta.purity != null && meta.purity!.trim().isNotEmpty) {
         bits.add('عیار ${meta.purity!.trim()}');
       }
+    case AssetKind.coin:
+      final coin = coinTypeById(meta.coinType);
+      if (coin != null) bits.add(coin.label);
     case AssetKind.cash:
     case AssetKind.crypto:
     case AssetKind.stock:

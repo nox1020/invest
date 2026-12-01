@@ -347,4 +347,126 @@ extension AppStateGold on AppState {
       await refresh();
     } catch (_) {}
   }
+
+  Asset? _coinAsset(CoinType type) {
+    Asset? any;
+    for (final a in assets) {
+      if (a.id == null) continue;
+      if (TradeService.coinTypeOf(a.name, a.symbol, a.notes) != type) continue;
+      any ??= a;
+      if (a.quantity > 1e-9) return a;
+    }
+    return any;
+  }
+
+  /// Buys [count] coins of [type] through the normal buy path, tagged `[gf]`,
+  /// so fund cash moves exactly as it does for gold. [gapDeposit] is saved
+  /// first when the buy costs more than the cash on hand.
+  Future<GoldRecordResult> recordCoinBuy({
+    required CoinType type,
+    required int count,
+    required double pricePerCoin,
+    String? date,
+    String note = '',
+    double gapDeposit = 0,
+  }) async {
+    final problem = validateCoinBuy(count: count, price: pricePerCoin);
+    if (problem != null) throw ArgumentError(problem);
+    final op = newGoldFundOpId();
+    final day = (date != null && date.length >= 10) ? date.substring(0, 10) : todayIso();
+    GoldCashEntry? gap;
+    if (gapDeposit >= 1) {
+      gap = await addGoldCashEntry(
+        kind: GoldCashKind.deposit,
+        amount: gapDeposit,
+        date: day,
+        note: 'کسری خرید ${type.label}',
+        opId: op,
+      );
+    }
+    final before = _queuedWrites;
+    try {
+      final existing = _coinAsset(type);
+      var assetId = existing?.id;
+      if (assetId == null) {
+        final created = await tradeService.createAsset(
+          name: type.holdingName,
+          symbol: 'COIN',
+          notes: encodeAssetNotes(
+            kind: AssetKind.coin,
+            meta: AssetMeta(coinType: type.id),
+          ),
+          currentPrice: pricePerCoin,
+        );
+        assetId = created.id;
+      }
+      await tradeService.registerBuy(
+        assetId: assetId,
+        quantity: count.toDouble(),
+        buyPrice: pricePerCoin,
+        buyDate: day,
+        buyNote: withGoldFundTag(note, op),
+        currentPrice: pricePerCoin,
+      );
+    } catch (e) {
+      if (gap != null) {
+        try {
+          await deleteGoldCashEntry(gap.id);
+        } catch (e2, st) {
+          logLocalFailure('coin-gap-rollback', e2, st);
+        }
+      }
+      return GoldRecordResult(opId: op, total: 1, error: e);
+    }
+    final queued = _queuedWrites > before ? 1 : 0;
+    await _refreshAfterGold();
+    return GoldRecordResult(opId: op, total: 1, done: 1, queued: queued);
+  }
+
+  /// Sells [count] coins FIFO. Refuses a count above the open pieces before
+  /// any lot is closed.
+  Future<GoldRecordResult> recordCoinSell({
+    required CoinType type,
+    required int count,
+    required double pricePerCoin,
+    String? date,
+    String note = '',
+    void Function(int done, int total)? onProgress,
+  }) async {
+    final day = (date != null && date.length >= 10) ? date.substring(0, 10) : todayIso();
+    final plan = planCoinSell(
+      openLots: goldFund.openLotsOf(type),
+      count: count,
+      pricePerCoin: pricePerCoin,
+      sellDay: day,
+    );
+    if (!plan.canRecord) {
+      throw ArgumentError(plan.error ?? 'فروش سکه قابل ثبت نیست.');
+    }
+    final op = newGoldFundOpId();
+    final total = plan.takes.length;
+    var done = 0, queued = 0;
+    final fx = liveUsdt ?? settings.usdtTmnRate;
+    for (final t in plan.takes) {
+      final before = _queuedWrites;
+      try {
+        await tradeService.closeTrade(
+          tradeId: t.lot.id!,
+          sellPrice: pricePerCoin,
+          quantity: t.closesWholeLot ? null : t.quantity,
+          sellDate: day,
+          sellNote: withGoldFundTag(note, op),
+          sellUsdTmn: fx,
+        );
+      } catch (e) {
+        if (done > 0) await _refreshAfterGold();
+        return GoldRecordResult(opId: op, total: total, done: done, queued: queued, error: e);
+      }
+      done++;
+      if (_queuedWrites > before) queued++;
+      onProgress?.call(done, total);
+    }
+    await _refreshAfterGold();
+    return GoldRecordResult(opId: op, total: total, done: done, queued: queued);
+  }
 }

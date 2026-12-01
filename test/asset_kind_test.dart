@@ -27,6 +27,12 @@ void main() {
     expect(detectAssetKind(name: 'طلای آب‌شده', symbol: ''), AssetKind.gold);
     expect(detectAssetKind(name: 'سکه طلا', symbol: 'COIN'),
         isNot(AssetKind.gold));
+    expect(detectAssetKind(name: 'سکه امامی', symbol: 'GOLD'), AssetKind.coin);
+    expect(detectAssetKind(name: 'سکه پارسیان', symbol: 'GOLD'), AssetKind.gold);
+    expect(
+      detectAssetKind(name: 'سکه امامی', notes: '[kind:gold]'),
+      AssetKind.gold,
+    );
     expect(detectAssetKind(name: 'عیار - 200', symbol: 'AYAR200'),
         isNot(AssetKind.gold));
     expect(detectAssetKind(name: 'تتر', symbol: 'USDT'), AssetKind.cash);

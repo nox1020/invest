@@ -1,5 +1,6 @@
 import 'package:invest/domain/models/asset_kind.dart';
 import 'package:invest/domain/models/asset_meta.dart';
+import 'package:invest/domain/models/coin_type.dart';
 import 'package:invest/domain/models/commodity_quote.dart';
 import 'package:invest/domain/utils/gold_purity.dart';
 
@@ -31,6 +32,14 @@ double? liveTomanPriceFor({
     return scaleGoldPriceFrom18k(base, parseAssetNotes(notes).meta.purity);
   }
 
+  // Live toman per coin. The melt «سکه تمام (تقریبی)» row is unit `toman`
+  // and must not rewrite a holding.
+  if (includeGold && kind == AssetKind.coin) {
+    final type = detectCoinType(name: name, symbol: symbol, notes: notes);
+    if (type == null) return null;
+    return _liveCoinPrice(quotes, type);
+  }
+
   if (includeUsdt && kind == AssetKind.cash) {
     final quoted = _priceById(quotes, 'usdt');
     if (quoted != null) return quoted;
@@ -41,10 +50,23 @@ double? liveTomanPriceFor({
   if (!includeCrypto) return null;
   if (kind == AssetKind.property ||
       kind == AssetKind.vehicle ||
-      kind == AssetKind.stock) {
+      kind == AssetKind.stock ||
+      kind == AssetKind.coin) {
     return null;
   }
-  if (kind == AssetKind.gold || kind == AssetKind.cash) return null;
+  if (kind == AssetKind.gold || kind == AssetKind.cash || kind == AssetKind.coin) {
+    return null;
+  }
+  // An unclassified «سکه» must not inherit a coin-index print through the
+  // crypto matcher (every mint quote shares the symbol COIN).
+  final sym = symbol.trim().toUpperCase();
+  if (name.contains('سکه') ||
+      sym == 'COIN' ||
+      sym == 'SEKKE' ||
+      sym == 'SEKEH' ||
+      sym == 'SEKE') {
+    return null;
+  }
 
   final ticker = cryptoTicker(name: name, symbol: symbol);
   if (ticker == null) return null;
@@ -76,7 +98,17 @@ String? cryptoTicker({required String name, String symbol = ''}) {
   } else if (s.endsWith('USDT') && s.length > 4) {
     s = s.substring(0, s.length - 4);
   }
-  if (s.isNotEmpty && s != 'TMN' && s != 'IRT' && s != 'USDT' && s != 'USD') {
+  if (s.isNotEmpty &&
+      s != 'TMN' &&
+      s != 'IRT' &&
+      s != 'USDT' &&
+      s != 'USD' &&
+      s != 'COIN' &&
+      s != 'SEKKE' &&
+      s != 'SEKEH' &&
+      s != 'SEKE' &&
+      s != 'GOLD' &&
+      s != 'XAU') {
     return s;
   }
 
@@ -110,4 +142,20 @@ double? _priceById(Iterable<CommodityQuote> quotes, String id) {
     if (q.id == id && q.price != null && q.price! > 0) return q.price;
   }
   return null;
+}
+
+/// Live toman per piece. Emami is the `coin` row only when it is a live
+/// print (`toman_per_coin`); the melt fallback is ignored. Other mints use
+/// `coin_<type>`.
+double? _liveCoinPrice(Iterable<CommodityQuote> quotes, CoinType type) {
+  if (type == CoinType.emami) {
+    for (final q in quotes) {
+      final p = q.price;
+      if (p == null || !p.isFinite || p <= 0) continue;
+      if (q.id == 'coin' && q.unit == kLiveCoinUnit) return p;
+      if (q.id == 'coin_emami') return p;
+    }
+    return null;
+  }
+  return _priceById(quotes, 'coin_${type.id}');
 }

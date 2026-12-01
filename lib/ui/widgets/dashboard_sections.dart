@@ -277,7 +277,7 @@ class _DayChip extends StatelessWidget {
 }
 
 Color kindColor(AssetKind k) => switch (k) {
-      AssetKind.gold => kGold,
+      AssetKind.gold || AssetKind.coin => kGold,
       AssetKind.crypto => const Color(0xFF6FA8DC),
       AssetKind.stock => AppTheme.positive,
       AssetKind.cash => const Color(0xFF9AD0A8),

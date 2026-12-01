@@ -528,6 +528,9 @@ Map<String, dynamic> redactedAuditPayload(AiAuditSnapshot snap) {
     'cash_kind_toman': snap.cashKindToman,
     'cash_kind_note':
         'AssetKind.cash is labeled نقد / تتر and may be tether or FX, not rial bank cash.',
+    if ((snap.kindValues['coin'] ?? 0) > 0)
+      'coin_kind_note':
+          'AssetKind.coin is pieces inside صندوق طلا. Its toman value is already in asset_kinds and must not be added again on top of gold-fund cash.',
     'cheques': {
       'pending_payable_toman': snap.chequePayable,
       'pending_receivable_toman': snap.chequeReceivable,

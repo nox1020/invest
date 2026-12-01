@@ -61,6 +61,16 @@ class _TradesHubPageState extends State<TradesHubPage>
     return null;
   }
 
+  /// «طلا و سکه» keeps bullion and minted coins together.
+  bool _kindMatches(AssetKind kind) {
+    final selected = _selectedKind;
+    if (selected == null) return true;
+    if (selected == AssetKind.gold) {
+      return kind == AssetKind.gold || kind == AssetKind.coin;
+    }
+    return kind == selected;
+  }
+
   AssetKind _tradeKind(Trade trade, List<Asset> assets) {
     final a = _findAsset(assets, trade.assetId);
     if (a != null) {
@@ -74,7 +84,7 @@ class _TradesHubPageState extends State<TradesHubPage>
     var filtered = active;
     if (_selectedKind != null) {
       filtered = filtered
-          .where((t) => _tradeKind(t, assets) == _selectedKind)
+          .where((t) => _kindMatches(_tradeKind(t, assets)))
           .toList();
     }
     if (_searchQuery.trim().isNotEmpty) {
@@ -107,7 +117,7 @@ class _TradesHubPageState extends State<TradesHubPage>
     var filtered = List<Trade>.from(raw);
     if (_selectedKind != null) {
       filtered = filtered
-          .where((t) => _tradeKind(t, assets) == _selectedKind)
+          .where((t) => _kindMatches(_tradeKind(t, assets)))
           .toList();
     }
     if (_searchQuery.trim().isNotEmpty) {

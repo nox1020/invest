@@ -99,7 +99,8 @@ Map<String, Sheet> buildFullExport({
     ],
     ['سال گزارش', yearKey, 'ستون‌های «امسال» از ابتدای سال تا امروز'],
     [goldFundCash.abs() < 0.5 ? 'ارزش کل سبد (با چک‌ها)' : 'ارزش کل سبد (با چک‌ها و نقد صندوق طلا)', nav, null],
-    if (goldFundCash.abs() >= 0.5) ['نقد صندوق طلا', goldFundCash, 'پول نقد کنار گذاشته برای طلا'],
+    if (goldFundCash.abs() >= 0.5)
+      ['نقد صندوق طلا', goldFundCash, 'پول نقد کنار گذاشته برای طلا و سکه'],
     [
       'ارزش دارایی‌ها',
       holdingsValue,

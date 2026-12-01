@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:invest/domain/models/coin_type.dart';
 import 'package:invest/domain/models/gold_cash_entry.dart';
 import 'package:invest/domain/models/trade.dart';
 import 'package:invest/domain/services/gold_calc.dart';
@@ -13,6 +14,7 @@ import 'package:invest/state/app_state.dart';
 import 'package:invest/ui/gold/gold_format.dart';
 import 'package:invest/ui/theme/app_theme.dart';
 import 'package:invest/ui/widgets/dashboard_kit.dart';
+import 'package:invest/ui/widgets/coin_trade_sheet.dart';
 import 'package:invest/ui/widgets/gold_calc_sheet.dart';
 import 'package:invest/ui/widgets/gold_cash_sheet.dart';
 import 'package:invest/ui/widgets/gold_price_column.dart';
@@ -83,6 +85,7 @@ class _GoldFundPageState extends State<GoldFundPage> {
   int _rangeDays = 90;
   bool _allLots = false;
   bool _allCash = false;
+  bool _coins = false;
 
   /// The calculator's last online fee (break-even, buying power).
   double _feePct = kGoldDefaultSellFeePct;
@@ -118,7 +121,7 @@ class _GoldFundPageState extends State<GoldFundPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text('صندوق طلا', key: ValueKey('gf-title')),
-              Text('طلا + نقد', style: TextStyle(color: AppTheme.muted, fontSize: 11, fontWeight: FontWeight.w600)),
+              Text('طلا، سکه و نقد', style: TextStyle(color: AppTheme.muted, fontSize: 11, fontWeight: FontWeight.w600)),
             ],
           ),
           actions: [
@@ -130,6 +133,7 @@ class _GoldFundPageState extends State<GoldFundPage> {
             ),
           ],
         ),
+        bottomNavigationBar: _coins ? _CoinActions(book: book) : null,
         body: RefreshIndicator(
           onRefresh: () => state.refreshAll(),
           child: ListView(
@@ -138,39 +142,51 @@ class _GoldFundPageState extends State<GoldFundPage> {
             // The last rows scroll clear of the system nav bar.
             padding: EdgeInsets.fromLTRB(14, 10, 14, 36 + MediaQuery.paddingOf(context).bottom),
             children: [
-              _Ribbon(state: state, quote: q, pending: pending),
+              _FundSummary(book: book),
               const SizedBox(height: 10),
-              _QuoteStrip(quote: q),
+              _FundToggle(coins: _coins, onCoins: (v) => setState(() => _coins = v)),
               const SizedBox(height: 10),
-              GoldPriceColumnCard(model: state.goldColumn()),
-              const SizedBox(height: 10),
-              _Hero(book: book, feePct: _feePct),
-              const SizedBox(height: 10),
-              _Actions(state: state, book: book, onSheetClosed: _loadFee),
-              const SizedBox(height: 10),
-              if (!book.hasAnything)
-                const Padding(
-                  key: ValueKey('gf-empty'),
-                  padding: EdgeInsets.only(bottom: 10),
-                  child: GNote(
-                    'هنوز طلایی ثبت نشده. «واریز نقد» پول کنار گذاشته برای طلا را ثبت می‌کند و «خرید طلا» از همین نقد می‌خرد. «فقط محاسبه» چیزی ثبت نمی‌کند.',
-                    color: AppTheme.muted,
-                    icon: Icons.info_outline,
+              if (!_coins) ...[
+                _Ribbon(state: state, quote: q, pending: pending),
+                const SizedBox(height: 10),
+                _QuoteStrip(quote: q),
+                const SizedBox(height: 10),
+                GoldPriceColumnCard(model: state.goldColumn()),
+                const SizedBox(height: 10),
+                _Hero(book: book, feePct: _feePct),
+                const SizedBox(height: 10),
+                _Actions(state: state, book: book, onSheetClosed: _loadFee),
+                const SizedBox(height: 10),
+                if (book.holdings.isEmpty &&
+                    book.coins.isEmpty &&
+                    book.cashRows.isEmpty &&
+                    book.sellCount == 0)
+                  const Padding(
+                    key: ValueKey('gf-empty'),
+                    padding: EdgeInsets.only(bottom: 10),
+                    child: GNote(
+                      'هنوز طلایی ثبت نشده. «واریز نقد» پول کنار گذاشته برای طلا را ثبت می‌کند و «خرید طلا» از همین نقد می‌خرد. «فقط محاسبه» چیزی ثبت نمی‌کند.',
+                      color: AppTheme.muted,
+                      icon: Icons.info_outline,
+                    ),
                   ),
+                _Stats(book: book, feePct: _feePct),
+                const SizedBox(height: 10),
+                _Flow(book: book),
+                const SizedBox(height: 10),
+                _ChartCard(
+                  state: state,
+                  book: book,
+                  rangeDays: _rangeDays,
+                  onRange: (d) => setState(() => _rangeDays = d),
                 ),
-              _Stats(book: book, feePct: _feePct),
-              const SizedBox(height: 10),
-              _Flow(book: book),
-              const SizedBox(height: 10),
-              _ChartCard(
-                state: state,
-                book: book,
-                rangeDays: _rangeDays,
-                onRange: (d) => setState(() => _rangeDays = d),
-              ),
-              const SizedBox(height: 10),
-              _Scenario(book: book),
-              const SizedBox(height: 14),
+                const SizedBox(height: 10),
+                _Scenario(book: book),
+                const SizedBox(height: 14),
+              ] else ...[
+                _CoinPane(book: book),
+                const SizedBox(height: 14),
+              ],
               _LotsSection(
                 book: book,
                 calendar: calendar,
@@ -353,7 +369,10 @@ class _Hero extends StatelessWidget {
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: kGold.withValues(alpha: 0.35)),
                 ),
-                child: GFit('طلا ${gNum(share * 100, decimals: 1)}٪ · نقد ${gNum((1 - share) * 100, decimals: 1)}٪',
+                child: GFit(
+                    book.coinValue > 0
+                        ? 'طلا ${gNum(share * 100, decimals: 1)}٪ · سکه ${gNum(book.coinValue / (book.value + book.coinValue + math.max(0, book.cash)) * 100, decimals: 1)}٪'
+                        : 'طلا ${gNum(share * 100, decimals: 1)}٪ · نقد ${gNum((1 - share) * 100, decimals: 1)}٪',
                     key: const ValueKey('gf-split-chip'),
                     style: const TextStyle(color: kGoldText, fontSize: 10.5, fontWeight: FontWeight.w700)),
               ),
@@ -365,7 +384,7 @@ class _Hero extends StatelessWidget {
             style: const TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w900)),
         const SizedBox(height: 2),
         GFit(
-          'سود کل صندوق ${gSigned(book.totalPnl)} · باز ${gSigned(book.unrealized)} · محقق ${gSigned(book.realized)}',
+          'سود کل صندوق ${gSigned(book.totalPnl)} · باز ${gSigned(book.totalUnrealized)} · محقق ${gSigned(book.totalRealized)}',
           style: const TextStyle(color: Color(0xFFCFE3D8), fontSize: 11, fontWeight: FontWeight.w600),
         ),
         if (share != null) ...[
@@ -1061,17 +1080,26 @@ class _LotsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final lots = <({Trade t, GoldHolding h})>[
+    final lots = <({Trade t, String title, bool coin})>[
       for (final h in book.holdings)
-        for (final t in h.lots) (t: t, h: h),
+        for (final t in h.lots)
+          (t: t, title: '${gGrams(t.quantity)} · ${h.asset.name} ${fa(h.karatLabel)}', coin: false),
+      for (final h in book.coins)
+        for (final t in h.lots)
+          (
+            t: t,
+            title: '${gCount(t.quantity)} · ${h.type?.label ?? h.asset.name}',
+            coin: true,
+          ),
     ]..sort((a, b) => b.t.buyDate.compareTo(a.t.buyDate));
     if (lots.isEmpty) return const SizedBox.shrink();
     final oldest = lots.last.t.id;
     final shown = showAll ? lots : lots.take(5).toList();
+    final coinLots = lots.any((l) => l.coin);
     return Column(key: const ValueKey('gf-lots'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _SecHead(
         eyebrow: 'موجودی',
-        title: fa('لات‌های طلا (${lots.length})'),
+        title: fa('${coinLots ? 'لات‌های صندوق' : 'لات‌های طلا'} (${lots.length})'),
         action: lots.length > 5 ? (showAll ? 'کمتر' : 'همه ›') : null,
         onAction: onToggle,
       ),
@@ -1085,16 +1113,20 @@ class _LotsSection extends StatelessWidget {
         child: Column(children: [
           for (var i = 0; i < shown.length; i++)
             Builder(builder: (_) {
-              final t = shown[i].t, h = shown[i].h;
-              final value = t.quantity * h.asset.currentPrice;
-              final pnl = h.asset.currentPrice > 0 ? value - t.buyCost : 0.0;
+              final row = shown[i];
+              final t = row.t;
+              final price = book.holdingFor(t.assetId)?.asset.currentPrice ??
+                  book.coinHoldingFor(t.assetId)?.asset.currentPrice ??
+                  t.currentPrice;
+              final value = t.quantity * price;
+              final pnl = price > 0 ? value - t.buyCost : 0.0;
               final pct = t.buyCost > 0 ? pnl / t.buyCost * 100 : 0.0;
               final days = lotOpenDays(t.buyDate);
               return _Row(
                 key: ValueKey('gf-lot-${t.id}'),
-                icon: Icons.diamond_outlined,
+                icon: row.coin ? Icons.monetization_on_outlined : Icons.diamond_outlined,
                 iconColor: kGold,
-                title: '${gGrams(t.quantity)} · ${h.asset.name} ${fa(h.karatLabel)}',
+                title: row.title,
                 sub: [
                   formatDisplayDate(t.buyDate, calendar),
                   'خرید ${gToman(t.buyPrice)}',
@@ -1124,9 +1156,13 @@ class _CashSection extends StatelessWidget {
   String _title(GoldCashRow r) {
     switch (r.kind) {
       case GoldCashRowKind.buy:
-        return 'خرید ${gGrams(r.grams)} طلا';
       case GoldCashRowKind.sell:
-        return 'فروش ${gGrams(r.grams)} طلا';
+        final verb = r.kind == GoldCashRowKind.buy ? 'خرید' : 'فروش';
+        if (r.pieces > 1e-9) {
+          final name = r.coinType?.label ?? (r.assetName.isEmpty ? 'سکه' : r.assetName);
+          return '$verb ${gCount(r.pieces)} $name';
+        }
+        return '$verb ${gGrams(r.grams)} طلا';
       case GoldCashRowKind.manual:
         final e = r.entry!;
         final base = GoldCashKind.label(e.kind);
@@ -1155,7 +1191,7 @@ class _CashSection extends StatelessWidget {
             ? Padding(
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 child: Text(
-                  'هنوز گردشی نیست. واریز نقد و خرید/فروش طلا از این صفحه اینجا با مانده ثبت می‌شود.',
+                  'هنوز گردشی نیست. واریز نقد و خرید/فروش طلا یا سکه از این صفحه اینجا با مانده ثبت می‌شود.',
                   textAlign: TextAlign.center,
                   style: mutedStyle(11),
                 ),
@@ -1198,7 +1234,7 @@ class _CashSection extends StatelessWidget {
             title: Text(_title(r)),
             content: Text(
               '${r.assetName.isEmpty ? '' : '${r.assetName} · '}${formatDisplayDate(r.date, calendar)}\n'
-              'این ردیف از معامله‌های طلای ثبت‌شده از صندوق می‌آید. برای تغییرش، معامله را در تب معاملات ویرایش یا حذف کنید.',
+              'این ردیف از معامله‌های طلا یا سکهٔ ثبت‌شده از صندوق می‌آید. برای تغییرش، معامله را در تب معاملات ویرایش یا حذف کنید.',
             ),
             actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('باشه'))],
           ),
@@ -1235,5 +1271,246 @@ class _CashSection extends StatelessWidget {
     } catch (err) {
       if (context.mounted) showUserError(context, err);
     }
+  }
+}
+
+class _FundSummary extends StatelessWidget {
+  const _FundSummary({required this.book});
+  final GoldFundBook book;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget stat(String title, String value, Key key, {String? sub}) => Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: mutedStyle(10.5, FontWeight.w800)),
+            const SizedBox(height: 2),
+            GFit(value, key: key, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900)),
+            if (sub != null) GFit(sub, style: mutedStyle(9.5)),
+          ]),
+        );
+    return Container(
+      key: const ValueKey('gf-summary'),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: kGold.withValues(alpha: 0.28)),
+        gradient: const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [Color(0xFF3A3214), Color(0xFF14241C)],
+        ),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('جمع کل صندوق', style: TextStyle(color: kGoldText, fontSize: 12, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 2),
+        GFit(
+          '${gToman(book.total)} تومان',
+          key: const ValueKey('gf-summary-total'),
+          style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w900),
+        ),
+        const SizedBox(height: 10),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          stat('طلا', gGrams(book.holdingG18), const ValueKey('gf-summary-gold')),
+          stat('سکه', gCount(book.coinCount), const ValueKey('gf-summary-coins'),
+              sub: book.coinGrams18 > 0 ? '≈ ${gNum(book.coinGrams18, decimals: 2)} گرم ۱۸' : null),
+          stat('نقد', gToman(book.cash), const ValueKey('gf-summary-cash')),
+        ]),
+      ]),
+    );
+  }
+}
+
+class _FundToggle extends StatelessWidget {
+  const _FundToggle({required this.coins, required this.onCoins});
+  final bool coins;
+  final ValueChanged<bool> onCoins;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget seg(String label, bool on, Key key, VoidCallback tap) => Expanded(
+          child: Material(
+            color: on ? kGold : Colors.transparent,
+            borderRadius: BorderRadius.circular(11),
+            child: InkWell(
+              key: key,
+              borderRadius: BorderRadius.circular(11),
+              onTap: tap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: on ? AppTheme.bg : AppTheme.text,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+    return Container(
+      key: const ValueKey('gf-toggle'),
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: AppTheme.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.border),
+      ),
+      child: Row(children: [
+        seg('طلا', !coins, const ValueKey('gf-tab-gold'), () => onCoins(false)),
+        seg('سکه', coins, const ValueKey('gf-tab-coin'), () => onCoins(true)),
+      ]),
+    );
+  }
+}
+
+class _CoinPane extends StatelessWidget {
+  const _CoinPane({required this.book});
+  final GoldFundBook book;
+
+  @override
+  Widget build(BuildContext context) {
+    final held = book.coins.where((h) => h.count > 1e-9).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (held.isEmpty)
+        const Padding(
+          key: ValueKey('gf-coin-empty'),
+          padding: EdgeInsets.only(bottom: 10),
+          child: GNote(
+            'هنوز سکه‌ای در صندوق نیست. خرید سکه از نقد همین صندوق کم می‌شود.',
+            color: AppTheme.muted,
+            icon: Icons.info_outline,
+          ),
+        ),
+      for (final h in held) ...[
+        _CoinCard(holding: h),
+        const SizedBox(height: 8),
+      ],
+    ]);
+  }
+}
+
+class _CoinActions extends StatelessWidget {
+  const _CoinActions({required this.book});
+  final GoldFundBook book;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final held = book.coins.where((h) => h.count > 1e-9).toList();
+    final canWrite = state.canMutate;
+    return Material(
+      color: AppTheme.bg,
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+          child: Row(children: [
+            Expanded(
+              child: FilledButton.icon(
+                key: const ValueKey('gf-coin-buy'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 48),
+                  backgroundColor: kGold,
+                  foregroundColor: AppTheme.bg,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: canWrite ? () => showCoinTradeSheet(context, sell: false) : null,
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('خرید سکه'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const ValueKey('gf-coin-sell'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 48),
+                  foregroundColor: kGold,
+                  side: BorderSide(color: held.isEmpty ? AppTheme.border : kGold),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: canWrite && held.isNotEmpty
+                    ? () => showCoinTradeSheet(
+                          context,
+                          sell: true,
+                          initialType: held.first.type,
+                        )
+                    : null,
+                icon: const Icon(Icons.remove, size: 18),
+                label: const Text('فروش سکه'),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _CoinCard extends StatelessWidget {
+  const _CoinCard({required this.holding});
+  final CoinHolding holding;
+
+  @override
+  Widget build(BuildContext context) {
+    final pnl = holding.unrealized;
+    final pct = holding.unrealizedPct;
+    final up = pnl >= 0;
+    final color = pnl == 0 ? AppTheme.muted : (up ? AppTheme.positive : AppTheme.negative);
+    final id = holding.type?.id ?? 'x';
+    return Container(
+      key: ValueKey('gf-coin-card-$id'),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: AppTheme.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.border),
+      ),
+      child: Row(children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: kGold.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Icon(Icons.monetization_on_outlined, color: kGold, size: 22),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(
+              holding.type?.label ?? holding.asset.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: AppTheme.title, fontWeight: FontWeight.w800, fontSize: 13.5),
+            ),
+            const SizedBox(height: 2),
+            Text(gCount(holding.count), style: mutedStyle(11, FontWeight.w700)),
+            if (holding.grams18 > 0)
+              Text('≈ ${gNum(holding.grams18, decimals: 2)} گرم ۱۸', style: mutedStyle(10)),
+          ]),
+        ),
+        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          GFit(
+            gToman(holding.value),
+            key: ValueKey('gf-coin-value-$id'),
+            align: AlignmentDirectional.centerEnd,
+            style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 2),
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(up ? Icons.arrow_drop_up : Icons.arrow_drop_down, color: color, size: 18),
+            Text(
+              gPct(pct),
+              key: ValueKey('gf-coin-pnl-$id'),
+              style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w800),
+            ),
+          ]),
+        ]),
+      ]),
+    );
   }
 }

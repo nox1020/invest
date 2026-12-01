@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:invest/domain/models/coin_type.dart';
 
 /// High-level asset categories for create/edit UX and icons.
 enum AssetKind {
   crypto,
   stock,
   gold,
+  coin,
   cash,
   property,
   vehicle,
@@ -16,6 +18,7 @@ extension AssetKindX on AssetKind {
         AssetKind.crypto => 'crypto',
         AssetKind.stock => 'stock',
         AssetKind.gold => 'gold',
+        AssetKind.coin => 'coin',
         AssetKind.cash => 'cash',
         AssetKind.property => 'property',
         AssetKind.vehicle => 'vehicle',
@@ -26,6 +29,7 @@ extension AssetKindX on AssetKind {
         AssetKind.crypto => 'ارز دیجیتال',
         AssetKind.stock => 'سهام',
         AssetKind.gold => 'طلا',
+        AssetKind.coin => 'سکه',
         AssetKind.cash => 'نقد / تتر',
         AssetKind.property => 'ملک',
         AssetKind.vehicle => 'خودرو',
@@ -36,6 +40,7 @@ extension AssetKindX on AssetKind {
         AssetKind.crypto => '',
         AssetKind.stock => '',
         AssetKind.gold => 'GOLD',
+        AssetKind.coin => 'COIN',
         AssetKind.cash => 'USDT',
         AssetKind.property => 'REAL',
         AssetKind.vehicle => 'CAR',
@@ -46,6 +51,7 @@ extension AssetKindX on AssetKind {
         AssetKind.crypto => 'مثل Bitcoin',
         AssetKind.stock => 'مثل فولاد مبارکه',
         AssetKind.gold => 'مثل طلای آب‌شده',
+        AssetKind.coin => 'مثل سکه امامی',
         AssetKind.cash => 'مثل تتر یا دلار',
         AssetKind.property => 'مثل آپارتمان ونک',
         AssetKind.vehicle => 'مثل پژو ۲۰۷',
@@ -56,6 +62,7 @@ extension AssetKindX on AssetKind {
         AssetKind.crypto => 'مثل BTC',
         AssetKind.stock => 'مثل فولاد',
         AssetKind.gold => 'GOLD',
+        AssetKind.coin => 'COIN',
         AssetKind.cash => 'USDT',
         AssetKind.property => 'REAL',
         AssetKind.vehicle => 'CAR',
@@ -66,6 +73,7 @@ extension AssetKindX on AssetKind {
         AssetKind.crypto => 'مقدار',
         AssetKind.stock => 'تعداد سهم',
         AssetKind.gold => 'مقدار (گرم)',
+        AssetKind.coin => 'تعداد (عدد)',
         AssetKind.cash => 'مقدار',
         AssetKind.property => 'تعداد واحد',
         AssetKind.vehicle => 'تعداد',
@@ -76,6 +84,7 @@ extension AssetKindX on AssetKind {
         AssetKind.property => 'بهای خرید (تومان)',
         AssetKind.vehicle => 'بهای خرید (تومان)',
         AssetKind.gold => 'قیمت خرید هر گرم',
+        AssetKind.coin => 'قیمت خرید هر سکه',
         AssetKind.stock => 'قیمت خرید هر سهم (تومان)',
         _ => 'قیمت خرید (تومان)',
       };
@@ -84,12 +93,14 @@ extension AssetKindX on AssetKind {
         AssetKind.property => 'ارزش فعلی (تومان)',
         AssetKind.vehicle => 'ارزش فعلی (تومان)',
         AssetKind.gold => 'قیمت فعلی هر گرم',
+        AssetKind.coin => 'قیمت فعلی هر سکه',
         AssetKind.stock => 'قیمت فعلی هر سهم (تومان)',
         _ => 'قیمت فعلی (تومان)',
       };
 
   String get unitLabel => switch (this) {
         AssetKind.gold => 'گرم',
+        AssetKind.coin => 'عدد',
         AssetKind.property => 'واحد',
         AssetKind.vehicle => 'دستگاه',
         AssetKind.stock => 'سهم',
@@ -103,6 +114,7 @@ extension AssetKindX on AssetKind {
         AssetKind.property => 1,
         AssetKind.vehicle => 1,
         AssetKind.gold => 0,
+        AssetKind.coin => 0,
         AssetKind.cash => 0,
         AssetKind.crypto => 0,
         AssetKind.stock => 0,
@@ -116,6 +128,7 @@ extension AssetKindX on AssetKind {
         AssetKind.crypto => Icons.currency_bitcoin,
         AssetKind.stock => Icons.candlestick_chart_outlined,
         AssetKind.gold => Icons.diamond_outlined,
+        AssetKind.coin => Icons.monetization_on_outlined,
         AssetKind.cash => Icons.attach_money,
         AssetKind.property => Icons.home_work_outlined,
         AssetKind.vehicle => Icons.directions_car_outlined,
@@ -126,6 +139,7 @@ extension AssetKindX on AssetKind {
         AssetKind.crypto => const Color(0xFFF7931A),
         AssetKind.stock => const Color(0xFF4C8DFF),
         AssetKind.gold => const Color(0xFFE8C547),
+        AssetKind.coin => const Color(0xFFE6B325),
         AssetKind.cash => const Color(0xFF3DDB7E),
         AssetKind.property => const Color(0xFF5B8DEF),
         AssetKind.vehicle => const Color(0xFF9B8CFF),
@@ -139,6 +153,8 @@ extension AssetKindX on AssetKind {
           'برای خودرو معمولاً تعداد ۱ است؛ بهای خرید و ارزش فعلی را به تومان وارد کنید.',
         AssetKind.gold =>
           'مقدار را به گرم وارد کنید. عیار پیش‌فرض ۱۸ است؛ قیمت زنده از طلای ۱۸ عیار شاخص، متناسب با عیار شما تنظیم می‌شود.',
+        AssetKind.coin =>
+          'تعداد را به عدد وارد کنید، نه گرم. قیمت هر سکه به تومان است و از نرخ زندهٔ همان نوع پر می‌شود. معادل گرم ۱۸ فقط کنار ارزش نشان داده می‌شود.',
         AssetKind.cash => 'موجودی تتر یا نقد را با قیمت هر واحد وارد کنید.',
         AssetKind.crypto =>
           'مقدار و قیمت خرید هر واحد را به تومان و دلار وارد کنید. قیمت فعلی تومانی از بازار زنده می‌آید؛ دلار فعلی معادل تومان ÷ تتر است.',
@@ -167,11 +183,20 @@ AssetKind detectAssetKind({
   final nm = name.trim();
   final lower = nm.toLowerCase();
 
-  if (sym == 'GOLD' || sym == 'XAU' || sym == 'GERAM' || sym == 'GRAM') {
+  // A stored mint wins over the name, including a GOLD symbol or پارسیان.
+  if (coinTypeFromNotes(notes) != null) return AssetKind.coin;
+  // «سکه امامی» is pieces. A bare «سکه» with no mint stays other below.
+  if (detectCoinType(name: nm, symbol: symbol, notes: notes) != null) {
+    return AssetKind.coin;
+  }
+  // پارسیان without a mint keyword is 18k bullion by the gram.
+  if (isParsianBullion(nm, symbol)) return AssetKind.gold;
+  // GOLD forces bullion only when the name is not a coin (سکه).
+  if ((sym == 'GOLD' || sym == 'XAU' || sym == 'GERAM' || sym == 'GRAM') &&
+      !nm.contains('سکه')) {
     return AssetKind.gold;
   }
-  // «طلای ۱۸ عیار» is bullion. Coins (سکه) are a different unit.
-  // The stock «عیار» is not gold — it has no «طلا» in the name.
+  // «طلای ۱۸ عیار» is bullion. The stock «عیار» is not gold — it has no «طلا».
   if (!nm.contains('سکه') &&
       (nm.contains('طلا') ||
           lower.contains('gold') ||
