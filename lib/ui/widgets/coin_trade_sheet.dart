@@ -24,12 +24,11 @@ Future<void> showCoinTradeSheet(
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
     backgroundColor: kSheetBg,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-    ),
-    builder: (ctx) => Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+    builder: (ctx) => Directionality(
+      textDirection: TextDirection.rtl,
       child: _CoinTradeSheet(sell: sell, initialType: initialType),
     ),
   );
@@ -134,26 +133,12 @@ class _CoinTradeSheetState extends State<_CoinTradeSheet> {
         price > 0 &&
         (error == null);
 
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(16, 12, 16, 16 + gSafeBottom(context)),
+    return SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(14, 4, 14, 12 + gSafeBottom(context)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppTheme.border,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
               Text(
                 widget.sell ? 'فروش سکه' : 'خرید سکه',
                 style: const TextStyle(color: AppTheme.title, fontSize: 18, fontWeight: FontWeight.w900),
@@ -198,7 +183,7 @@ class _CoinTradeSheetState extends State<_CoinTradeSheet> {
                 enabled: !_busy,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9۰-۹٠-٩]'))],
-                decoration: const InputDecoration(labelText: 'تعداد (عدد)'),
+                decoration: const InputDecoration(labelText: 'تعداد (عدد)', isDense: true),
                 onChanged: (_) => setState(() => _error = null),
               ),
               const SizedBox(height: 8),
@@ -207,24 +192,46 @@ class _CoinTradeSheetState extends State<_CoinTradeSheet> {
                 controller: _price,
                 enabled: !_busy,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'قیمت هر سکه (تومان)'),
+                decoration: const InputDecoration(labelText: 'قیمت هر سکه (تومان)', isDense: true),
                 onChanged: (_) => setState(() {
                   _priceTouched = true;
                   _error = null;
                 }),
               ),
-              AppDateTile(
-                label: 'تاریخ',
-                isoDate: _date,
-                calendar: calendar,
-                onChanged: (v) => setState(() => _date = v),
-              ),
-              TextField(
-                key: const ValueKey('ct-note'),
-                controller: _note,
-                enabled: !_busy,
-                decoration: const InputDecoration(labelText: 'یادداشت'),
-              ),
+              const SizedBox(height: 8),
+              Row(children: [
+                Expanded(
+                  child: InkWell(
+                    key: const ValueKey('ct-date'),
+                    onTap: _busy
+                        ? null
+                        : () async {
+                            final iso = await pickAppDate(
+                              context,
+                              calendar: calendar,
+                              initialIso: _date,
+                              helpText: 'تاریخ معامله',
+                            );
+                            if (iso != null) setState(() => _date = iso);
+                          },
+                    child: InputDecorator(
+                      decoration: const InputDecoration(labelText: 'تاریخ', isDense: true),
+                      child: Text(formatDisplayDate(_date, calendar), maxLines: 1, style: const TextStyle(fontSize: 13)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: TextField(
+                    key: const ValueKey('ct-note'),
+                    controller: _note,
+                    enabled: !_busy,
+                    maxLength: 120,
+                    decoration: const InputDecoration(labelText: 'یادداشت', isDense: true, counterText: ''),
+                  ),
+                ),
+              ]),
               if (error != null) ...[
                 const SizedBox(height: 8),
                 GNote(error, key: const ValueKey('ct-error'), color: AppTheme.negative, icon: Icons.error_outline),
@@ -239,31 +246,32 @@ class _CoinTradeSheetState extends State<_CoinTradeSheet> {
                 ),
               ],
               const SizedBox(height: 12),
-              if (!widget.sell && shortfall > 0)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: OutlinedButton(
-                    key: const ValueKey('ct-gap'),
-                    onPressed: canSubmit ? () => _submit(state, gap: shortfall) : null,
-                    child: const Text('واریز کسری و ثبت خرید'),
+              Container(
+                padding: const EdgeInsets.only(top: 8),
+                decoration: const BoxDecoration(
+                  border: Border(top: BorderSide(color: AppTheme.border)),
+                ),
+                child: FilledButton(
+                  key: shortfall > 0 ? const ValueKey('ct-gap') : const ValueKey('ct-save'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: kGold,
+                    foregroundColor: AppTheme.bg,
+                    minimumSize: const Size.fromHeight(48),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: canSubmit ? () => _submit(state, gap: shortfall) : null,
+                  child: Text(
+                    _busy
+                        ? 'در حال ثبت…'
+                        : (!widget.sell && shortfall > 0)
+                            ? 'واریز کسری و ثبت خرید'
+                            : (widget.sell ? 'ثبت فروش' : 'ثبت خرید'),
                   ),
                 ),
-              FilledButton(
-                key: const ValueKey('ct-save'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: widget.sell ? Colors.transparent : kGold,
-                  foregroundColor: widget.sell ? kGold : AppTheme.bg,
-                  side: widget.sell ? const BorderSide(color: kGold) : null,
-                  minimumSize: const Size.fromHeight(48),
-                ),
-                onPressed: canSubmit && (widget.sell || shortfall <= 0) ? () => _submit(state) : null,
-                child: Text(_busy ? 'در حال ثبت…' : (widget.sell ? 'ثبت فروش' : 'ثبت خرید')),
               ),
             ],
           ),
-        ),
-      ),
-    );
+        );
   }
 
   Future<void> _submit(AppState state, {double gap = 0}) async {

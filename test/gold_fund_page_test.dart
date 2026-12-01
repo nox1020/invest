@@ -725,4 +725,93 @@ void main() {
       expectAbove(tester, find.byType(SnackBar), 640 - navBar, 'snackbar');
     });
   });
+
+  testWidgets('طلا and سکه tabs share strip, cards, actions and ledger entry', (tester) async {
+    final s = _state();
+    s.assets = [
+      ...s.assets,
+      Asset(
+        id: 8,
+        name: 'سکه امامی',
+        symbol: 'COIN',
+        quantity: 2,
+        avgBuyPrice: 200000000,
+        currentPrice: 250000000,
+        notes: '[kind:coin] [meta:{"coinType":"emami"}]',
+      ),
+    ];
+    s.openTrades = [
+      ...s.openTrades,
+      Trade(
+        id: 30,
+        assetId: 8,
+        status: AppConfig.tradeOpen,
+        quantity: 2,
+        buyPrice: 200000000,
+        buyDate: _daysAgo(12),
+        assetName: 'سکه امامی',
+      ),
+    ];
+    await _pump(tester, s, const GoldFundPage(), size: const Size(320, 2600), text: 1.3);
+    expect(tester.takeException(), isNull);
+
+    final summary = tester.getRect(find.byKey(const ValueKey('gf-summary')));
+    final toggle = tester.getRect(find.byKey(const ValueKey('gf-toggle')));
+    expect(summary.bottom, lessThan(toggle.top));
+    final tabLabels = tester
+        .widgetList<Text>(find.descendant(of: find.byKey(const ValueKey('gf-toggle')), matching: find.byType(Text)))
+        .map((t) => t.data)
+        .toList();
+    expect(tabLabels, ['طلا', 'سکه']);
+
+    Future<void> expectShared(String buyKey, String sellKey) async {
+      for (final k in ['gf-strip', 'gf-strip-value', 'gf-strip-pnl', 'gf-strip-third', buyKey, sellKey, 'gf-ledger-entry', 'gf-deposit', 'gf-withdraw', 'gf-calc']) {
+        expect(find.byKey(ValueKey(k)), findsOneWidget, reason: k);
+      }
+      expect(find.byType(FundHoldingCard), findsWidgets);
+      expect(tester.takeException(), isNull);
+    }
+
+    expect(find.text('میانگین خرید'), findsOneWidget);
+    expect(find.text('ارزش روز'), findsOneWidget);
+    expect(find.text('سود/زیان'), findsOneWidget);
+    expect(find.byKey(const ValueKey('gf-hold-1')), findsOneWidget);
+    expect(find.text('خرید طلا'), findsOneWidget);
+    expect(find.text('فروش طلا'), findsOneWidget);
+    await expectShared('gf-buy', 'gf-sell');
+    expect(tester.widget(find.byKey(const ValueKey('gf-buy'))), isA<FilledButton>());
+    expect(tester.widget(find.byKey(const ValueKey('gf-sell'))), isA<OutlinedButton>());
+
+    await tester.tap(find.byKey(const ValueKey('gf-tab-coin')));
+    await tester.pumpAndSettle();
+    expect(find.text('تعداد'), findsOneWidget);
+    expect(find.text('میانگین خرید'), findsNothing);
+    expect(find.byKey(const ValueKey('gf-coin-card-emami')), findsOneWidget);
+    expect(find.byKey(const ValueKey('gf-coin-pnl-emami')), findsOneWidget);
+    expect(find.text('خرید سکه'), findsOneWidget);
+    expect(find.text('فروش سکه'), findsOneWidget);
+    expect(find.text('گردش نقد و لات‌ها'), findsOneWidget);
+    expect(find.byKey(const ValueKey('gf-summary')), findsOneWidget);
+    expect(find.byKey(const ValueKey('gf-buy')), findsNothing);
+    await expectShared('gf-coin-buy', 'gf-coin-sell');
+
+    await tester.tap(find.byKey(const ValueKey('gf-ledger-entry')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('gf-lots')), findsOneWidget);
+    expect(find.byKey(const ValueKey('gf-cash')), findsOneWidget);
+  });
+
+  testWidgets('empty سکه tab matches the empty طلا note style at 320 px', (tester) async {
+    await _pump(tester, _state(empty: true), const GoldFundPage(), size: const Size(320, 1600), text: 1.3);
+    expect(find.byKey(const ValueKey('gf-empty')), findsOneWidget);
+    expect(find.byKey(const ValueKey('gf-strip')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('gf-tab-coin')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('gf-coin-empty')), findsOneWidget);
+    expect(find.byKey(const ValueKey('gf-strip-third')), findsOneWidget);
+    expect(find.text('تعداد'), findsOneWidget);
+    expect(tester.widget<ButtonStyleButton>(find.byKey(const ValueKey('gf-coin-sell'))).onPressed, isNull);
+    expect(find.byKey(const ValueKey('gf-deposit')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

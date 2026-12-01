@@ -1079,7 +1079,7 @@ class _GoldCalcSheetState extends State<GoldCalcSheet> {
     final record = !widget.calcOnly && state.canMutate;
     String label = buy ? 'ثبت خرید' : 'ثبت فروش';
     VoidCallback? onRecord;
-    Color color = buy ? AppTheme.positive : kGold;
+    const color = kGold;
     if (buy && bq != null && !bq.isEmpty) {
       if (bq.shortfall > 0) {
         label = 'واریز کسری و ثبت خرید';

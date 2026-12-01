@@ -86,6 +86,7 @@ class _GoldFundPageState extends State<GoldFundPage> {
   bool _allLots = false;
   bool _allCash = false;
   bool _coins = false;
+  final GlobalKey _ledgerKey = GlobalKey();
 
   /// The calculator's last online fee (break-even, buying power).
   double _feePct = kGoldDefaultSellFeePct;
@@ -94,6 +95,12 @@ class _GoldFundPageState extends State<GoldFundPage> {
   void initState() {
     super.initState();
     _loadFee();
+  }
+
+  void _openLedger() {
+    final ctx = _ledgerKey.currentContext;
+    if (ctx == null) return;
+    Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 280), alignment: 0.05);
   }
 
   Future<void> _loadFee() async {
@@ -133,7 +140,6 @@ class _GoldFundPageState extends State<GoldFundPage> {
             ),
           ],
         ),
-        bottomNavigationBar: _coins ? _CoinActions(book: book) : null,
         body: RefreshIndicator(
           onRefresh: () => state.refreshAll(),
           child: ListView(
@@ -147,20 +153,17 @@ class _GoldFundPageState extends State<GoldFundPage> {
               _FundToggle(coins: _coins, onCoins: (v) => setState(() => _coins = v)),
               const SizedBox(height: 10),
               if (!_coins) ...[
-                _Ribbon(state: state, quote: q, pending: pending),
+                _TabStrip(
+                  valueLabel: 'ارزش روز',
+                  value: book.holdingG18 > 0 ? gToman(book.value) : '—',
+                  pnl: book.holdingG18 > 0 ? book.unrealized : 0,
+                  pnlPct: book.holdingG18 > 0 ? book.unrealizedPct : 0,
+                  hasPnl: book.holdingG18 > 0,
+                  thirdLabel: 'میانگین خرید',
+                  third: book.avgCost18 > 0 ? gToman(book.avgCost18) : '—',
+                ),
                 const SizedBox(height: 10),
-                _QuoteStrip(quote: q),
-                const SizedBox(height: 10),
-                GoldPriceColumnCard(model: state.goldColumn()),
-                const SizedBox(height: 10),
-                _Hero(book: book, feePct: _feePct),
-                const SizedBox(height: 10),
-                _Actions(state: state, book: book, onSheetClosed: _loadFee),
-                const SizedBox(height: 10),
-                if (book.holdings.isEmpty &&
-                    book.coins.isEmpty &&
-                    book.cashRows.isEmpty &&
-                    book.sellCount == 0)
+                if (book.holdings.isEmpty)
                   const Padding(
                     key: ValueKey('gf-empty'),
                     padding: EdgeInsets.only(bottom: 10),
@@ -169,7 +172,41 @@ class _GoldFundPageState extends State<GoldFundPage> {
                       color: AppTheme.muted,
                       icon: Icons.info_outline,
                     ),
-                  ),
+                  )
+                else
+                  for (final h in book.holdings) ...[
+                    FundHoldingCard(
+                      icon: Icons.diamond_outlined,
+                      title: _goldTitle(h),
+                      quantity: gGrams(h.grams),
+                      value: h.value,
+                      cost: h.cost,
+                      cardKey: ValueKey('gf-hold-${h.asset.id}'),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                _TradeActions(
+                  buyLabel: 'خرید طلا',
+                  sellLabel: 'فروش طلا',
+                  buyKey: const ValueKey('gf-buy'),
+                  sellKey: const ValueKey('gf-sell'),
+                  canBuy: state.canMutate,
+                  canSell: state.canMutate && book.holdings.isNotEmpty,
+                  onBuy: () => showGoldCalcSheet(context, side: GoldSide.buy).then((_) => _loadFee()),
+                  onSell: () => showGoldCalcSheet(context, side: GoldSide.sell).then((_) => _loadFee()),
+                  cashTools: _CashTools(state: state, onSheetClosed: _loadFee),
+                ),
+                const SizedBox(height: 10),
+                _LedgerEntry(onTap: _openLedger),
+                const SizedBox(height: 14),
+                _Ribbon(state: state, quote: q, pending: pending),
+                const SizedBox(height: 10),
+                _QuoteStrip(quote: q),
+                const SizedBox(height: 10),
+                GoldPriceColumnCard(model: state.goldColumn()),
+                const SizedBox(height: 10),
+                _Hero(book: book, feePct: _feePct),
+                const SizedBox(height: 10),
                 _Stats(book: book, feePct: _feePct),
                 const SizedBox(height: 10),
                 _Flow(book: book),
@@ -184,9 +221,60 @@ class _GoldFundPageState extends State<GoldFundPage> {
                 _Scenario(book: book),
                 const SizedBox(height: 14),
               ] else ...[
-                _CoinPane(book: book),
+                _TabStrip(
+                  valueLabel: 'ارزش روز',
+                  value: book.coinCount > 0 ? gToman(book.coinValue) : '—',
+                  pnl: book.coinCount > 0 ? book.coinUnrealized : 0,
+                  pnlPct: book.coinCost > 0 ? book.coinUnrealized / book.coinCost * 100 : 0,
+                  hasPnl: book.coinCount > 0,
+                  thirdLabel: 'تعداد',
+                  third: gCount(book.coinCount),
+                ),
+                const SizedBox(height: 10),
+                if (book.coins.isEmpty)
+                  const Padding(
+                    key: ValueKey('gf-coin-empty'),
+                    padding: EdgeInsets.only(bottom: 10),
+                    child: GNote(
+                      'هنوز سکه‌ای در صندوق نیست. خرید سکه از نقد همین صندوق کم می‌شود.',
+                      color: AppTheme.muted,
+                      icon: Icons.info_outline,
+                    ),
+                  )
+                else
+                  for (final h in book.coins) ...[
+                    FundHoldingCard(
+                      icon: Icons.monetization_on_outlined,
+                      title: h.type?.label ?? h.asset.name,
+                      quantity: gCount(h.count),
+                      value: h.value,
+                      cost: h.cost,
+                      cardKey: ValueKey('gf-coin-card-${h.type?.id ?? h.asset.id}'),
+                      valueKey: ValueKey('gf-coin-value-${h.type?.id ?? h.asset.id}'),
+                      pnlKey: ValueKey('gf-coin-pnl-${h.type?.id ?? h.asset.id}'),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                _TradeActions(
+                  buyLabel: 'خرید سکه',
+                  sellLabel: 'فروش سکه',
+                  buyKey: const ValueKey('gf-coin-buy'),
+                  sellKey: const ValueKey('gf-coin-sell'),
+                  canBuy: state.canMutate,
+                  canSell: state.canMutate && book.coins.isNotEmpty,
+                  onBuy: () => showCoinTradeSheet(context, sell: false),
+                  onSell: () => showCoinTradeSheet(
+                    context,
+                    sell: true,
+                    initialType: book.coins.where((h) => h.type != null).firstOrNull?.type,
+                  ),
+                  cashTools: _CashTools(state: state, onSheetClosed: _loadFee),
+                ),
+                const SizedBox(height: 10),
+                _LedgerEntry(onTap: _openLedger),
                 const SizedBox(height: 14),
               ],
+              SizedBox(key: _ledgerKey, height: 0),
               _LotsSection(
                 book: book,
                 calendar: calendar,
@@ -481,16 +569,84 @@ class _Pocket extends StatelessWidget {
       );
 }
 
-class _Actions extends StatelessWidget {
-  const _Actions({required this.state, required this.book, required this.onSheetClosed});
+String _goldTitle(GoldHolding h) {
+  final name = h.asset.name.trim();
+  if (name.contains('عیار')) return name;
+  return '$name · ${fa(h.karatLabel)} عیار';
+}
+
+/// Buy filled gold, sell outlined. Cash tools stay under the pair.
+class _TradeActions extends StatelessWidget {
+  const _TradeActions({
+    required this.buyLabel,
+    required this.sellLabel,
+    required this.buyKey,
+    required this.sellKey,
+    required this.canBuy,
+    required this.canSell,
+    required this.onBuy,
+    required this.onSell,
+    required this.cashTools,
+  });
+
+  final String buyLabel;
+  final String sellLabel;
+  final Key buyKey;
+  final Key sellKey;
+  final bool canBuy;
+  final bool canSell;
+  final VoidCallback onBuy;
+  final VoidCallback onSell;
+  final Widget cashTools;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(children: [
+      Row(children: [
+        Expanded(
+          child: FilledButton.icon(
+            key: buyKey,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 48),
+              backgroundColor: kGold,
+              foregroundColor: AppTheme.bg,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            onPressed: canBuy ? onBuy : null,
+            icon: const Icon(Icons.add, size: 18),
+            label: FittedBox(fit: BoxFit.scaleDown, child: Text(buyLabel, maxLines: 1)),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: OutlinedButton.icon(
+            key: sellKey,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 48),
+              foregroundColor: kGold,
+              side: BorderSide(color: canSell ? kGold : AppTheme.border),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            onPressed: canSell ? onSell : null,
+            icon: const Icon(Icons.remove, size: 18),
+            label: FittedBox(fit: BoxFit.scaleDown, child: Text(sellLabel, maxLines: 1)),
+          ),
+        ),
+      ]),
+      const SizedBox(height: 8),
+      cashTools,
+    ]);
+  }
+}
+
+class _CashTools extends StatelessWidget {
+  const _CashTools({required this.state, required this.onSheetClosed});
   final AppState state;
-  final GoldFundBook book;
   final VoidCallback onSheetClosed;
 
   @override
   Widget build(BuildContext context) {
     final canWrite = state.canMutate;
-    final canSell = canWrite && book.holdings.isNotEmpty;
     Widget ghost(String label, IconData icon, VoidCallback? onTap, Key key) => Expanded(
           child: OutlinedButton.icon(
             key: key,
@@ -506,60 +662,24 @@ class _Actions extends StatelessWidget {
             label: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1)),
           ),
         );
-    return Column(children: [
-      Row(children: [
-        Expanded(
-          child: FilledButton.icon(
-            key: const ValueKey('gf-buy'),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 48),
-              backgroundColor: AppTheme.positive,
-              foregroundColor: AppTheme.bg,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            onPressed:
-                canWrite ? () => showGoldCalcSheet(context, side: GoldSide.buy).then((_) => onSheetClosed()) : null,
-            icon: const Icon(Icons.add, size: 18),
-            label: const FittedBox(fit: BoxFit.scaleDown, child: Text('خرید طلا', maxLines: 1)),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: FilledButton.icon(
-            key: const ValueKey('gf-sell'),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 48),
-              backgroundColor: kGold,
-              foregroundColor: AppTheme.bg,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            onPressed:
-                canSell ? () => showGoldCalcSheet(context, side: GoldSide.sell).then((_) => onSheetClosed()) : null,
-            icon: const Icon(Icons.remove, size: 18),
-            label: const FittedBox(fit: BoxFit.scaleDown, child: Text('فروش طلا', maxLines: 1)),
-          ),
-        ),
-      ]),
-      const SizedBox(height: 8),
-      Row(children: [
-        ghost(
-            'واریز نقد',
-            Icons.south_rounded,
-            canWrite ? () => showGoldCashSheet(context, kind: GoldCashKind.deposit) : null,
-            const ValueKey('gf-deposit')),
-        const SizedBox(width: 6),
-        ghost(
-            'برداشت نقد',
-            Icons.north_rounded,
-            canWrite ? () => showGoldCashSheet(context, kind: GoldCashKind.withdraw) : null,
-            const ValueKey('gf-withdraw')),
-        const SizedBox(width: 6),
-        ghost(
-            'فقط محاسبه',
-            Icons.calculate_outlined,
-            () => showGoldCalcSheet(context, side: GoldSide.buy, calcOnly: true).then((_) => onSheetClosed()),
-            const ValueKey('gf-calc')),
-      ]),
+    return Row(children: [
+      ghost(
+          'واریز نقد',
+          Icons.south_rounded,
+          canWrite ? () => showGoldCashSheet(context, kind: GoldCashKind.deposit) : null,
+          const ValueKey('gf-deposit')),
+      const SizedBox(width: 6),
+      ghost(
+          'برداشت نقد',
+          Icons.north_rounded,
+          canWrite ? () => showGoldCashSheet(context, kind: GoldCashKind.withdraw) : null,
+          const ValueKey('gf-withdraw')),
+      const SizedBox(width: 6),
+      ghost(
+          'فقط محاسبه',
+          Icons.calculate_outlined,
+          () => showGoldCalcSheet(context, side: GoldSide.buy, calcOnly: true).then((_) => onSheetClosed()),
+          const ValueKey('gf-calc')),
     ]);
   }
 }
@@ -1282,7 +1402,11 @@ class _FundSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget stat(String title, String value, Key key, {String? sub}) => Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: mutedStyle(10.5, FontWeight.w800)),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(title, maxLines: 1, style: mutedStyle(10.5, FontWeight.w800)),
+            ),
             const SizedBox(height: 2),
             GFit(value, key: key, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900)),
             if (sub != null) GFit(sub, style: mutedStyle(9.5)),
@@ -1310,10 +1434,10 @@ class _FundSummary extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          stat('طلا', gGrams(book.holdingG18), const ValueKey('gf-summary-gold')),
-          stat('سکه', gCount(book.coinCount), const ValueKey('gf-summary-coins'),
+          stat('طلا (گرم)', gGrams(book.holdingG18), const ValueKey('gf-summary-gold')),
+          stat('سکه (عدد)', gCount(book.coinCount), const ValueKey('gf-summary-coins'),
               sub: book.coinGrams18 > 0 ? '≈ ${gNum(book.coinGrams18, decimals: 2)} گرم ۱۸' : null),
-          stat('نقد', gToman(book.cash), const ValueKey('gf-summary-cash')),
+          stat('نقد (تومان)', gToman(book.cash), const ValueKey('gf-summary-cash')),
         ]),
       ]),
     );
@@ -1366,102 +1490,104 @@ class _FundToggle extends StatelessWidget {
   }
 }
 
-class _CoinPane extends StatelessWidget {
-  const _CoinPane({required this.book});
-  final GoldFundBook book;
+class _TabStrip extends StatelessWidget {
+  const _TabStrip({
+    required this.valueLabel,
+    required this.value,
+    required this.pnl,
+    required this.pnlPct,
+    required this.hasPnl,
+    required this.thirdLabel,
+    required this.third,
+  });
+
+  final String valueLabel;
+  final String value;
+  final double pnl;
+  final double pnlPct;
+  final bool hasPnl;
+  final String thirdLabel;
+  final String third;
 
   @override
   Widget build(BuildContext context) {
-    final held = book.coins.where((h) => h.count > 1e-9).toList();
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (held.isEmpty)
-        const Padding(
-          key: ValueKey('gf-coin-empty'),
-          padding: EdgeInsets.only(bottom: 10),
-          child: GNote(
-            'هنوز سکه‌ای در صندوق نیست. خرید سکه از نقد همین صندوق کم می‌شود.',
-            color: AppTheme.muted,
-            icon: Icons.info_outline,
+    final color = hasPnl ? toneOf(pnl) : AppTheme.muted;
+    Widget cell(String k, Widget v, {Key? key}) => Expanded(
+          child: Container(
+            key: key,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            decoration: BoxDecoration(
+              color: AppTheme.card,
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(color: AppTheme.border),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(k, maxLines: 1, style: mutedStyle(10.5, FontWeight.w700)),
+              ),
+              const SizedBox(height: 2),
+              v,
+            ]),
           ),
-        ),
-      for (final h in held) ...[
-        _CoinCard(holding: h),
-        const SizedBox(height: 8),
-      ],
-    ]);
-  }
-}
-
-class _CoinActions extends StatelessWidget {
-  const _CoinActions({required this.book});
-  final GoldFundBook book;
-
-  @override
-  Widget build(BuildContext context) {
-    final state = context.watch<AppState>();
-    final held = book.coins.where((h) => h.count > 1e-9).toList();
-    final canWrite = state.canMutate;
-    return Material(
-      color: AppTheme.bg,
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-          child: Row(children: [
-            Expanded(
-              child: FilledButton.icon(
-                key: const ValueKey('gf-coin-buy'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 48),
-                  backgroundColor: kGold,
-                  foregroundColor: AppTheme.bg,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                onPressed: canWrite ? () => showCoinTradeSheet(context, sell: false) : null,
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('خرید سکه'),
-              ),
+        );
+    return Row(
+      key: const ValueKey('gf-strip'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        cell(valueLabel, GFit(value, key: const ValueKey('gf-strip-value'), style: const TextStyle(color: AppTheme.title, fontSize: 13, fontWeight: FontWeight.w900))),
+        const SizedBox(width: 8),
+        cell(
+          'سود/زیان',
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            GFit(
+              hasPnl ? gSigned(pnl) : '—',
+              key: const ValueKey('gf-strip-pnl'),
+              style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w900),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: OutlinedButton.icon(
-                key: const ValueKey('gf-coin-sell'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 48),
-                  foregroundColor: kGold,
-                  side: BorderSide(color: held.isEmpty ? AppTheme.border : kGold),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                onPressed: canWrite && held.isNotEmpty
-                    ? () => showCoinTradeSheet(
-                          context,
-                          sell: true,
-                          initialType: held.first.type,
-                        )
-                    : null,
-                icon: const Icon(Icons.remove, size: 18),
-                label: const Text('فروش سکه'),
-              ),
-            ),
+            if (hasPnl)
+              Text(gPct(pnlPct), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 10.5, fontWeight: FontWeight.w800)),
           ]),
         ),
-      ),
+        const SizedBox(width: 8),
+        cell(thirdLabel, GFit(third, key: const ValueKey('gf-strip-third'), style: const TextStyle(color: AppTheme.title, fontSize: 13, fontWeight: FontWeight.w900))),
+      ],
     );
   }
 }
 
-class _CoinCard extends StatelessWidget {
-  const _CoinCard({required this.holding});
-  final CoinHolding holding;
+/// One holding row shared by the طلا and سکه tabs.
+class FundHoldingCard extends StatelessWidget {
+  const FundHoldingCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.quantity,
+    required this.value,
+    required this.cost,
+    this.cardKey,
+    this.valueKey,
+    this.pnlKey,
+  });
+
+  final IconData icon;
+  final String title;
+  final String quantity;
+  final double value;
+  final double cost;
+  final Key? cardKey;
+  final Key? valueKey;
+  final Key? pnlKey;
 
   @override
   Widget build(BuildContext context) {
-    final pnl = holding.unrealized;
-    final pct = holding.unrealizedPct;
+    final pnl = value - cost;
+    final pct = cost.abs() < 1e-9 ? 0.0 : pnl / cost * 100;
+    final color = cost.abs() < 1e-9 ? AppTheme.muted : toneOf(pnl);
     final up = pnl >= 0;
-    final color = pnl == 0 ? AppTheme.muted : (up ? AppTheme.positive : AppTheme.negative);
-    final id = holding.type?.id ?? 'x';
     return Container(
-      key: ValueKey('gf-coin-card-$id'),
+      key: cardKey,
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
         color: AppTheme.card,
@@ -1476,41 +1602,85 @@ class _CoinCard extends StatelessWidget {
             color: kGold.withValues(alpha: 0.14),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: const Icon(Icons.monetization_on_outlined, color: kGold, size: 22),
+          child: Icon(icon, color: kGold, size: 22),
         ),
         const SizedBox(width: 10),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(
-              holding.type?.label ?? holding.asset.name,
+              title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: AppTheme.title, fontWeight: FontWeight.w800, fontSize: 13.5),
             ),
             const SizedBox(height: 2),
-            Text(gCount(holding.count), style: mutedStyle(11, FontWeight.w700)),
-            if (holding.grams18 > 0)
-              Text('≈ ${gNum(holding.grams18, decimals: 2)} گرم ۱۸', style: mutedStyle(10)),
+            Text(quantity, maxLines: 1, overflow: TextOverflow.ellipsis, style: mutedStyle(11, FontWeight.w700)),
           ]),
         ),
-        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          GFit(
-            gToman(holding.value),
-            key: ValueKey('gf-coin-value-$id'),
-            align: AlignmentDirectional.centerEnd,
-            style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 2),
-          Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(up ? Icons.arrow_drop_up : Icons.arrow_drop_down, color: color, size: 18),
-            Text(
-              gPct(pct),
-              key: ValueKey('gf-coin-pnl-$id'),
-              style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w800),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            GFit(
+              gToman(value),
+              key: valueKey,
+              align: AlignmentDirectional.centerEnd,
+              style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900),
             ),
+            const SizedBox(height: 2),
+            Row(children: [
+              Icon(up ? Icons.arrow_drop_up : Icons.arrow_drop_down, color: color, size: 18),
+              Flexible(
+                child: Text(
+                  gPct(pct),
+                  key: pnlKey,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ]),
           ]),
-        ]),
+        ),
       ]),
+    );
+  }
+}
+
+class _LedgerEntry extends StatelessWidget {
+  const _LedgerEntry({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppTheme.card,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        key: const ValueKey('gf-ledger-entry'),
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppTheme.border),
+          ),
+          child: Row(children: [
+            const Icon(Icons.receipt_long_outlined, color: kGold, size: 18),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text(
+                'گردش نقد و لات‌ها',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: AppTheme.title, fontSize: 13, fontWeight: FontWeight.w800),
+              ),
+            ),
+            const Icon(Icons.chevron_left, color: AppTheme.muted, size: 20),
+          ]),
+        ),
+      ),
     );
   }
 }
