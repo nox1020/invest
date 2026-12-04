@@ -275,7 +275,11 @@ void main() {
     final pwoLine = tester.widget<Text>(find.byKey(const ValueKey('dash-pwo-total'))).data!;
     expect(pwoLine.contains(fa(formatCompactToman(18000000))), isTrue);
     expect(texts.where((t) => t == pwoLine).length, 1);
-    expect(find.text(fa(formatCompactToman(18000000))), findsNothing);
+    // The month total stays inside the «از هدف» line. A person's own amount
+    // may repeat that number when one person took the whole month.
+    expect(find.text(fa(formatCompactToman(18000000))), findsOneWidget);
+    expect(find.byKey(const ValueKey('cd-anchor-caption')), findsOneWidget);
+    expect(find.byKey(const ValueKey('bank-sms-card')), findsNothing);
     final goldQuote = state.commodityIndex.firstWhere((q) => q.id == 'gold');
     expect(find.text(fa(goldQuote.formatPrice(compact: true))), findsOneWidget);
     expect(find.text(fa(formatCompactToman(7200000))), findsNothing);

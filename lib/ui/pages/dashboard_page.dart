@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:invest/config/app_config.dart';
+import 'package:invest/data/bank_sms_store.dart';
 import 'package:invest/data/biz_store.dart';
 import 'package:invest/data/pwo_store.dart';
+import 'package:invest/domain/models/commodity_quote.dart';
+import 'package:invest/domain/models/price_alert.dart';
 import 'package:invest/domain/services/connection_status.dart';
+import 'package:invest/domain/services/year_nav_compare.dart';
 import 'package:invest/domain/services/dashboard_snapshot.dart';
 import 'package:invest/domain/services/portfolio_trend.dart';
 import 'package:invest/domain/services/portfolio_valuation.dart';
@@ -20,12 +24,33 @@ import 'package:invest/ui/pages/pwo_page.dart';
 import 'package:invest/ui/pages/trades_page.dart';
 import 'package:invest/ui/pages/withdrawals_page.dart';
 import 'package:invest/ui/theme/app_theme.dart';
+import 'package:invest/ui/widgets/bank_sms_ui.dart';
 import 'package:invest/ui/widgets/dash_speed_dial.dart';
 import 'package:invest/ui/widgets/dashboard_compact.dart';
 import 'package:invest/ui/widgets/dashboard_kit.dart';
 import 'package:invest/ui/widgets/dashboard_sections.dart';
 import 'package:invest/ui/widgets/portfolio_value_card.dart';
 import 'package:provider/provider.dart';
+
+/// Armed price alerts whose live quote has crossed the threshold.
+int dashboardPriceAlertHits({
+  required List<PriceAlert> alerts,
+  required List<CommodityQuote> quotes,
+}) {
+  final prices = <String, double>{
+    for (final q in quotes)
+      if (q.price != null) q.id: q.price!,
+  };
+  var hit = 0;
+  for (final a in alerts) {
+    final v = prices[a.id];
+    if (!a.isArmed || v == null) continue;
+    final above = a.above != null && a.above! > 0 && v >= a.above!;
+    final below = a.below != null && a.below! > 0 && v <= a.below!;
+    if (above || below) hit++;
+  }
+  return hit;
+}
 
 /// Portfolio home — value card, then one section per figure.
 class DashboardPage extends StatelessWidget {
@@ -67,6 +92,7 @@ class _DashboardBodyState extends State<_DashboardBody> {
       listenable: Listenable.merge([
         PwoStore.instance,
         BizStore.instance,
+        BankSmsStore.instance,
       ]),
       builder: (context, _) => _buildPage(context, state),
     );
@@ -89,12 +115,20 @@ class _DashboardBodyState extends State<_DashboardBody> {
       goldFundCash: state.goldFundCash,
     );
 
+    final alertHits = dashboardPriceAlertHits(
+      alerts: state.settings.priceAlerts,
+      quotes: [...state.commodityIndex, ...state.wallexMarkets],
+    );
     if (snap.isEmpty && state.assets.isEmpty) {
       return RefreshIndicator(
         onRefresh: () => state.refreshAll(),
         child: _EmptyDashboard(
           offline: state.offline,
           onRetry: () => state.tryGoOnline(),
+          leading: [
+            const BankSmsCard(),
+            if (alertHits > 0) DashPriceAlertSection(count: alertHits),
+          ],
         ),
       );
     }
@@ -211,6 +245,7 @@ class _DashboardBodyState extends State<_DashboardBody> {
                 state: state,
                 snap: snap,
                 trend: trend,
+                alertHits: alertHits,
                 offline: !conn.isOnline && conn != AppConnectionStatus.localOnly,
               ),
               const SizedBox(height: 28),
@@ -226,6 +261,7 @@ class _DashboardBodyState extends State<_DashboardBody> {
     required AppState state,
     required DashboardSnapshot snap,
     required PortfolioTrend trend,
+    required int alertHits,
     required bool offline,
   }) {
     final rates = dashboardLiveRates(state.commodityIndex);
@@ -239,9 +275,16 @@ class _DashboardBodyState extends State<_DashboardBody> {
         snap.goldHoldingG > 0 ||
         snap.coinHolding > 0 ||
         fundCash.abs() >= 0.5;
+    final yoy = YearNavCompare.fromHistory(
+      currentNav: snap.marketValue,
+      currentYearKey: snap.yearKey,
+      history: state.settings.yearNavHistory,
+      liveUsdt: state.liveUsdt ?? state.settings.usdtTmnRate,
+    );
     final showPnl = snap.closedCount > 0 ||
         snap.realizedPnl.abs() >= 0.5 ||
-        snap.yearRealizedPnl.abs() >= 0.5;
+        snap.yearRealizedPnl.abs() >= 0.5 ||
+        yoy.hasPrior;
     final book = state.checkLedger;
     final showCheques = book.overdueCount > 0 ||
         book.dueSoonCount > 0 ||
@@ -271,12 +314,17 @@ class _DashboardBodyState extends State<_DashboardBody> {
           ),
         ),
       ),
+      const BankSmsCard(),
+      if (alertHits > 0) DashPriceAlertSection(count: alertHits),
       if (anyQuote) DashIndexSection(rates: rates),
       if (showPnl)
         DashPnlSection(
           realized: snap.realizedPnl,
           yearRealized: snap.yearRealizedPnl,
           yearLabel: yearLabel,
+          yearGrowth: yoy.hasPrior ? yoy.deltaToman : null,
+          yearGrowthPct: yoy.hasPrior ? yoy.pct : null,
+          priorYearKey: yoy.hasPrior ? yoy.priorYearKey : null,
         ),
       if (showGold)
         DashGoldSection(
@@ -315,10 +363,15 @@ class _DashboardBodyState extends State<_DashboardBody> {
 }
 
 class _EmptyDashboard extends StatelessWidget {
-  const _EmptyDashboard({required this.offline, required this.onRetry});
+  const _EmptyDashboard({
+    required this.offline,
+    required this.onRetry,
+    this.leading = const [],
+  });
 
   final bool offline;
   final Future<void> Function() onRetry;
+  final List<Widget> leading;
 
   @override
   Widget build(BuildContext context) {
@@ -326,6 +379,7 @@ class _EmptyDashboard extends StatelessWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: shellPagePadding(),
       children: [
+        ...leading,
         SizedBox(height: MediaQuery.sizeOf(context).height * 0.16),
         Container(
           padding: const EdgeInsets.fromLTRB(22, 30, 22, 30),

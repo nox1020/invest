@@ -5,6 +5,7 @@ import 'package:invest/domain/models/coin_type.dart';
 import 'package:invest/domain/models/asset_kind.dart';
 import 'package:invest/domain/models/commodity_quote.dart';
 import 'package:invest/domain/services/gold_calc.dart';
+import 'package:invest/domain/services/index_analytics.dart';
 import 'package:invest/domain/services/holding_metrics.dart';
 import 'package:invest/domain/services/pwo_ledger.dart';
 import 'package:invest/domain/services/trade_service.dart';
@@ -15,6 +16,7 @@ import 'package:invest/ui/pages/checks_page.dart';
 import 'package:invest/ui/pages/commodity_index_page.dart';
 import 'package:invest/ui/pages/gold_fund_page.dart';
 import 'package:invest/ui/pages/monthly_performance_page.dart';
+import 'package:invest/ui/pages/price_alerts_page.dart';
 import 'package:invest/ui/pages/pwo_page.dart';
 import 'package:invest/ui/pages/quote_detail_page.dart';
 import 'package:invest/ui/theme/app_theme.dart';
@@ -153,18 +155,30 @@ String dashQuotaStatus({
 }
 
 /// The Jalali month on the phone, against the monthly PWO target.
+class PwoPersonAmount {
+  const PwoPersonAmount(this.name, this.amount);
+  final String name;
+  final double amount;
+}
+
 class PwoMonthView {
   const PwoMonthView({
     required this.year,
     required this.month,
     required this.total,
     required this.target,
+    this.people = const [],
+    this.monthsWithData = 0,
+    this.monthsWithin = 0,
   });
 
   final int year;
   final int month;
   final double total;
   final double target;
+  final List<PwoPersonAmount> people;
+  final int monthsWithData;
+  final int monthsWithin;
 
   double get ratio => target <= 0 ? 0 : total / target;
   bool get within => target <= 0 || total <= target;
@@ -177,11 +191,26 @@ class PwoMonthView {
 PwoMonthView pwoDisplayedMonth(PwoLedger ledger, DateTime now) {
   final j = Jalali.fromDateTime(now);
   final row = ledger.months[pwoMonthKey(j.year, j.month)];
+  final people = <PwoPersonAmount>[
+    for (final p in ledger.people)
+      if (p.active || (row?.of(p.id) ?? 0) > 0)
+        PwoPersonAmount(p.name, row?.of(p.id) ?? 0),
+  ];
+  final months = [
+    for (final m in ledger.months.values)
+      if (m.total > 0) m,
+  ];
+  final within = ledger.target <= 0
+      ? 0
+      : months.where((m) => m.total <= ledger.target).length;
   return PwoMonthView(
     year: j.year,
     month: j.month,
     total: row?.total ?? 0,
     target: ledger.target,
+    people: people,
+    monthsWithData: months.length,
+    monthsWithin: within,
   );
 }
 
@@ -458,6 +487,15 @@ class DashIndexSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (rates.isNotEmpty) _grid(context),
+          if (_anchorCaption(rates) case final caption?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                fa(caption),
+                key: const ValueKey('cd-anchor-caption'),
+                style: const TextStyle(color: AppTheme.muted, fontSize: 11, height: 1.4),
+              ),
+            ),
           DashTextLink(
             key: const ValueKey('cd-index-open'),
             label: 'شاخص کامل',
@@ -466,6 +504,12 @@ class DashIndexSection extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  String? _anchorCaption(List<CommodityQuote> quotes) {
+    final caption = indexAnchors(quotes).caption;
+    if (caption == null || caption.trim().isEmpty) return null;
+    return caption;
   }
 
   Widget _grid(BuildContext context) {
@@ -568,11 +612,19 @@ class DashPnlSection extends StatelessWidget {
     required this.realized,
     required this.yearRealized,
     required this.yearLabel,
+    this.yearGrowth,
+    this.yearGrowthPct,
+    this.priorYearKey,
   });
 
   final double realized;
   final double yearRealized;
   final String yearLabel;
+
+  /// NAV change versus the saved prior year-end, when that figure exists.
+  final double? yearGrowth;
+  final double? yearGrowthPct;
+  final String? priorYearKey;
 
   @override
   Widget build(BuildContext context) {
@@ -598,6 +650,20 @@ class DashPnlSection extends StatelessWidget {
               ),
             ],
           ),
+          if (yearGrowth != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: _Line(
+                priorYearKey == null || priorYearKey!.isEmpty
+                    ? 'رشد سال'
+                    : fa('رشد نسبت به پایان $priorYearKey'),
+                yearGrowthPct == null
+                    ? signedToman(yearGrowth!)
+                    : '${signedToman(yearGrowth!)} · ${signedPct(yearGrowthPct!)}',
+                valueKey: const ValueKey('dash-pnl-growth'),
+                color: toneOf(yearGrowth!),
+              ),
+            ),
           DashTextLink(
             key: const ValueKey('cd-pnl-monthly'),
             label: 'عملکرد ماهانه',
@@ -856,6 +922,33 @@ class DashChequesSection extends StatelessWidget {
   }
 }
 
+/// Fired price threshold. Hidden by the caller when nothing has hit.
+class DashPriceAlertSection extends StatelessWidget {
+  const DashPriceAlertSection({super.key, required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return DashPanel(
+      id: 'price-alerts',
+      title: 'هشدار قیمت',
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const PriceAlertsPage()),
+      ),
+      child: Text(
+        fa('$count هشدار به آستانه رسیده'),
+        key: const ValueKey('dash-price-alert-count'),
+        style: const TextStyle(
+          color: Color(0xFF5AC8FA),
+          fontSize: 13,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+}
+
 class DashWithdrawSection extends StatelessWidget {
   const DashWithdrawSection({
     super.key,
@@ -968,6 +1061,47 @@ class DashPwoSection extends StatelessWidget {
               style: TextStyle(color: tone, fontSize: 12.5, fontWeight: FontWeight.w800),
             ),
           ],
+          for (final p in view.people)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 22, maxWidth: 72),
+                  child: Text(p.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          color: AppTheme.title, fontWeight: FontWeight.w800, fontSize: 12)),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DashBar(
+                    view.target > 0 ? p.amount / view.target : 0,
+                    color: AppTheme.positive.withValues(alpha: 0.75),
+                    height: 6,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(fa(formatCompactToman(p.amount)),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: mutedStyle(11.5, FontWeight.w700)),
+                ),
+              ]),
+            ),
+          if (view.monthsWithData > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                fa('ماه‌های در محدودهٔ هدف ${view.monthsWithin} از ${view.monthsWithData}'),
+                key: const ValueKey('dash-pwo-met'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: mutedStyle(12),
+              ),
+            ),
           DashTextLink(
             key: const ValueKey('cd-pwo-open'),
             label: 'جدول ماهانه',

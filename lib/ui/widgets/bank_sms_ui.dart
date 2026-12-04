@@ -15,6 +15,7 @@ import 'package:invest/ui/pages/biz_page.dart' show ensureBizReady;
 import 'package:invest/ui/pages/permissions_page.dart';
 import 'package:invest/ui/pages/pwo_page.dart';
 import 'package:invest/ui/theme/app_theme.dart';
+import 'package:invest/ui/widgets/dashboard_compact.dart';
 import 'package:invest/ui/widgets/dashboard_kit.dart';
 import 'package:provider/provider.dart';
 
@@ -437,50 +438,75 @@ class BankSmsCard extends StatelessWidget {
         if (!store.enabled || store.pending.isEmpty) {
           return const SizedBox.shrink();
         }
-        return Card(
+        return CompactCard(
           key: const ValueKey('bank-sms-card'),
-          color: AppTheme.card,
-          margin: const EdgeInsets.only(bottom: 12),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(children: [
-                  const Icon(Icons.sms_rounded, color: AppTheme.negative),
-                  const SizedBox(width: 8),
-                  const Expanded(
-                    child: Text('برداشت‌های بانکی جدید',
-                        style: TextStyle(fontWeight: FontWeight.w800)),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(children: [
+                const Icon(Icons.sms_rounded, color: AppTheme.negative, size: 20),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text('برداشت‌های بانکی جدید',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: AppTheme.text,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15)),
+                ),
+                Text(fa('${store.pending.length} مورد'), style: mutedStyle(12)),
+              ]),
+              const SizedBox(height: 4),
+              for (final it in store.pending.take(5))
+                InkWell(
+                  key: ValueKey('bank-sms-${it.fp}'),
+                  onTap: () => showBankSmsConfirm(context, it),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Row(children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('−${formatMoney(it.toman)}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      color: AppTheme.negative,
+                                      fontWeight: FontWeight.w800)),
+                              Text('${it.bank} · ${_when(it.at)}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: mutedStyle(11)),
+                            ],
+                          ),
+                        ),
+                        const Text('ثبت',
+                            style: TextStyle(
+                                color: AppTheme.negative,
+                                fontWeight: FontWeight.w800)),
+                      ]),
+                    ),
                   ),
-                  Text(fa('${store.pending.length} مورد'),
-                      style: mutedStyle(12)),
-                  TextButton(
-                    key: const ValueKey('bank-sms-open-page'),
-                    onPressed: () => openBankSmsPage(context),
-                    child: const Text('همه'),
+                ),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  key: const ValueKey('bank-sms-open-page'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppTheme.positive,
+                    minimumSize: const Size(48, 48),
+                    tapTargetSize: MaterialTapTargetSize.padded,
                   ),
-                ]),
-                const SizedBox(height: 6),
-                for (final it in store.pending.take(5))
-                  ListTile(
-                    key: ValueKey('bank-sms-${it.fp}'),
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text('−${formatMoney(it.toman)}',
-                        style: const TextStyle(
-                            color: AppTheme.negative,
-                            fontWeight: FontWeight.w700)),
-                    subtitle: Text('${it.bank} · ${_when(it.at)}',
-                        style: mutedStyle(11)),
-                    trailing: const Text('ثبت',
-                        style: TextStyle(
-                            color: AppTheme.negative,
-                            fontWeight: FontWeight.w700)),
-                    onTap: () => showBankSmsConfirm(context, it),
-                  ),
-              ],
-            ),
+                  onPressed: () => openBankSmsPage(context),
+                  child: const Text('خواندن پیامک‌ها'),
+                ),
+              ),
+            ],
           ),
         );
       },
