@@ -30,50 +30,6 @@ Future<void> openGoldFundPage(BuildContext context) => Navigator.of(context).pus
 /// calculator's remembered online fee is loaded.
 const double kGoldDefaultSellFeePct = 0.5;
 
-/// Dashboard row inside the gold section: «صندوق طلا و ماشین‌حساب ›».
-class GoldFundEntryRow extends StatelessWidget {
-  const GoldFundEntryRow({super.key, required this.fundCash, required this.onTap});
-
-  final double fundCash;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: kGold.withValues(alpha: 0.1),
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: kGold.withValues(alpha: 0.45)),
-          ),
-          child: Row(children: [
-            const Icon(Icons.calculate_outlined, color: kGold, size: 18),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                const Text('صندوق طلا و ماشین‌حساب',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: kGold, fontSize: 12.5, fontWeight: FontWeight.w800)),
-                if (fundCash.abs() >= 0.5)
-                  Text('نقد صندوق ${gToman(fundCash)}',
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: mutedStyle(10.5)),
-              ]),
-            ),
-            const Icon(Icons.chevron_left, color: kGold, size: 20),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
 class GoldFundPage extends StatefulWidget {
   const GoldFundPage({super.key});
 

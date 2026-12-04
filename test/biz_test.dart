@@ -11,7 +11,6 @@ import 'package:invest/data/biz_remote.dart';
 import 'package:invest/data/biz_store.dart';
 import 'package:invest/domain/services/full_export.dart';
 import 'package:invest/domain/services/biz_annual_report.dart';
-import 'package:invest/data/pwo_store.dart';
 import 'package:invest/data/invest_api_client.dart';
 import 'package:invest/data/session_store.dart';
 import 'package:invest/data/write_queue.dart';
@@ -19,6 +18,7 @@ import 'package:invest/domain/utils/money.dart';
 import 'package:invest/domain/models/app_settings.dart';
 import 'package:invest/state/app_state.dart';
 import 'package:invest/ui/pages/biz_page.dart';
+import 'package:invest/ui/widgets/dashboard_sections.dart';
 import 'package:invest/ui/widgets/performance_sections.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -757,7 +757,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('dashboard card summarises the year and opens the page', (
+  testWidgets('dashboard splits ملک and دفتر without repeating PWO', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -792,32 +792,24 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: ListView(children: [BizDashboardCard(store: store)]),
+          body: ListView(
+            children: [
+              DashPropertySection(store: store),
+              DashLedgerSection(store: store),
+            ],
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    await tester.runAsync(() => PwoStore.instance.load());
-    await tester.pumpAndSettle();
-    final tgt = PwoStore.instance.ledger.target;
-    expect(
-      tester.widget<Text>(find.byKey(const ValueKey('biz-dash-pwo'))).data,
-      formatMoney(126700000),
-    );
-    expect(
-      tester.widget<Text>(find.byKey(const ValueKey('biz-dash-pwo-hit'))).data,
-      126700000 <= tgt ? '1 از 1' : '0 از 1',
-    );
-    expect(find.text(formatMoney(400000)), findsOneWidget);
-    expect(
-      tester.widget<Text>(find.byKey(const ValueKey('biz-dash-open'))).data,
-      '1',
-    );
-    expect(
-      tester.widget<Text>(find.byKey(const ValueKey('biz-dash-mismatch'))).data,
-      '1',
-    );
-    await tester.tap(find.byKey(const ValueKey('biz-dash-card')));
+    expect(find.byKey(const ValueKey('biz-dash-pwo')), findsNothing);
+    expect(find.byKey(const ValueKey('biz-dash-pwo-hit')), findsNothing);
+    expect(find.byKey(const ValueKey('biz-dash-open')), findsNothing);
+    expect(find.byKey(const ValueKey('biz-dash-profit')), findsOneWidget);
+    expect(find.byKey(const ValueKey('biz-dash-net')), findsOneWidget);
+    expect(find.textContaining('درآمد تکراری'), findsOneWidget);
+    expect(find.textContaining('PWO'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('cd-sec-property')));
     await tester.pumpAndSettle();
     expect(find.byType(BizPage), findsOneWidget);
     expect(tester.takeException(), isNull);

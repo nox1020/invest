@@ -58,6 +58,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('پورتفوی خالی است'), findsOneWidget);
-    expect(find.text('مدیریت تراکنش‌ها'), findsOneWidget);
+    expect(find.text('مدیریت تراکنش‌ها'), findsNothing);
+    expect(find.byKey(const ValueKey('empty-open-index')), findsOneWidget);
   });
 }

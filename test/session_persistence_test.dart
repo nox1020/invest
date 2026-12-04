@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -212,9 +213,11 @@ void main() {
     expect(find.byType(HomeShell), findsOneWidget);
     expect(find.text('داشبورد'), findsWidgets);
     expect(find.textContaining('طلای ذخیره‌شده'), findsWidgets);
-    // The withdrawals tab is named «نقدینگی» in the bottom navigation.
-    expect(find.text('نقدینگی'), findsOneWidget);
-    expect(find.text('برداشت'), findsNothing);
+    // The withdrawals tab is named «نقدینگی». «برداشت» is the dashboard section.
+    final nav = find.byType(BottomNavigationBar);
+    expect(find.descendant(of: nav, matching: find.text('نقدینگی')), findsOneWidget);
+    expect(find.descendant(of: nav, matching: find.text('برداشت')), findsNothing);
+    expect(find.text('برداشت'), findsOneWidget);
   });
 
   test('a network error during refresh stays logged in', () async {
